@@ -28,6 +28,7 @@ const { lerPagina, paginacaoAdmin } = require('./lib/paginacao-admin');
 const { filtroBuscaVendas } = require('./lib/busca-vendas');
 const { consultarCartelasManuais } = require('./lib/consultar-cartelas-manuais');
 const { hashAcesso, podeAcessarVenda, filtroAcesso, telefoneAcesso, filtroTelefone } = require('./lib/acesso-cartelas');
+const { segredoSessao, prepararAdmin } = require('./lib/credenciais-seguras');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -54,7 +55,8 @@ const Config = mongoose.model('Config', ConfigSchema);
 // Admin
 const AdminSchema = new mongoose.Schema({
     usuario: { type: String, required: true, unique: true },
-    senha: { type: String, required: true }
+    senha: { type: String, required: true },
+    seguranca_bootstrap_hash: String
 });
 const Admin = mongoose.model('Admin', AdminSchema);
 
@@ -240,19 +242,7 @@ function formatarDataBR(date) {
 // --- INICIALIZAÇÃO DE DADOS PADRÃO ---
 async function inicializarDados() {
     try {
-        const adminExists = await Admin.findOne({ usuario: 'admin' });
-        if (!adminExists) {
-            const hash = await bcrypt.hash('admin123', 10);
-            await Admin.create({ usuario: 'admin', senha: hash });
-            console.log('Admin criado (admin / admin123).');
-        } else {
-            if (!adminExists.senha.startsWith('$2')) {
-                const hash = await bcrypt.hash('admin123', 10);
-                adminExists.senha = hash;
-                await adminExists.save();
-                console.log('Senha do admin atualizada para hash seguro.');
-            }
-        }
+        await prepararAdmin({ Admin, bcrypt, senhaInicial: process.env.ADMIN_BOOTSTRAP_PASSWORD });
 
         const configsDefault = [
             { chave: 'premio_linha', valor: '100.00' },
@@ -289,13 +279,14 @@ async function inicializarDados() {
 
         console.log('Dados iniciais verificados.');
     } catch (e) {
-        console.error('Erro na inicialização:', e);
+        console.error('Erro na inicialização:', e.message);
+        throw e;
     }
 }
 
 // --- MIDDLEWARES ---
 const sessionMiddleware = session({
-    secret: process.env.SESSION_SECRET || 'segredo_padrao_troque_isso',
+    secret: segredoSessao(process.env.SESSION_SECRET),
     resave: false,
     saveUninitialized: false,
     store: MongoStore.create({ 

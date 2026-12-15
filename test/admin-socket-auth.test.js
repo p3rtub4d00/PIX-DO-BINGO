@@ -81,10 +81,12 @@ test('Express e Engine.IO compartilham o mesmo middleware sem bloquear conexões
     const used = [];
     const ctx = {
         session:options => { assert.equal(options.saveUninitialized,false); return shared; },
-        process:{ env:{} }, MONGO_URI:'mongodb://test',
+        segredoSessao: require('../lib/credenciais-seguras').segredoSessao,
+        process:{ env:{SESSION_SECRET:'a'.repeat(64)} }, MONGO_URI:'mongodb://test',
         MongoStore:{ create:() => ({}) }, app:{ use:fn => used.push(fn) },
         io:{ engine:{ use:fn => used.push(fn) } }
     };
     vm.runInNewContext(source.slice(a,b),ctx);
     assert.equal(used.length,2); assert.equal(used[0],shared); assert.equal(used[1],shared);
 });
+
