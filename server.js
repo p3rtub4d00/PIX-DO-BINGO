@@ -286,6 +286,14 @@ const sessionMiddleware = session({
 app.use(sessionMiddleware);
 io.engine.use(sessionMiddleware);
 
+// Não permite cache HTTP de consultas ou páginas das áreas privadas.
+app.use((req, res, next) => {
+    if (/^\/(api|admin|cambista|master)(\/|$)/i.test(req.path)) {
+        res.set('Cache-Control', 'no-store');
+    }
+    next();
+});
+
 // Webhook
 app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), async (req, res) => {
     try {

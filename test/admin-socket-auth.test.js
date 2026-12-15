@@ -76,7 +76,7 @@ test('erro da consulta produz mensagem genérica sem valores financeiros', async
 });
 test('Express e Engine.IO compartilham o mesmo middleware sem bloquear conexões públicas', () => {
     const a = source.indexOf('const sessionMiddleware = session({');
-    const b = source.indexOf('// Webhook', a);
+    const b = source.indexOf('// Não permite cache HTTP', a);
     const shared = () => {};
     const used = [];
     const ctx = {
