@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { lerPagina, paginacaoAdmin } = require('../lib/paginacao-admin');
+const { filtroBuscaVendas } = require('../lib/busca-vendas');
 const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 
 test('valida páginas e trata lista vazia ou página além do último registro', () => {
@@ -48,7 +49,7 @@ function fixture({ count = 121, fail = false } = {}) {
         } };
     }
     const scope = { app: { get(url, check, handler) { assert.equal(check, auth); routes[url] = handler; }, post() {} },
-        checkAdmin: auth, lerPagina, paginacaoAdmin, Venda: model('vendas'), Comissao: model('comissoes'),
+        checkAdmin: auth, lerPagina, paginacaoAdmin, filtroBuscaVendas, Venda: model('vendas'), Comissao: model('comissoes'),
         formatarDataBR: date => date.toISOString() };
     for (const [start, end] of [["app.get('/admin/api/vendas'", "app.post('/admin/api/vendas/limpar'"],
         ["app.get('/admin/api/comissoes'", "app.post('/admin/api/comissao/pagar'"]]) {

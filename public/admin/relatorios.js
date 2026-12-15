@@ -7,6 +7,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const filtroAntigas = document.getElementById('ocultar-vendas-antigas');
     const periodoInfo = document.getElementById('vendas-periodo-info');
     const paginador = window.criarPaginacaoAdmin('vendas', carregarRelatorio);
+    const formBusca = document.getElementById('form-busca-vendas');
+    const inputBusca = document.getElementById('busca-vendas');
+    const btnBuscar = document.getElementById('buscar-vendas');
+    const btnLimparBusca = document.getElementById('limpar-busca-vendas');
+    let buscaAtiva = '', carregando = false;
 
     // Função para formatar BRL
     function formatarBRL(valor) {
@@ -23,12 +28,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         if (filtroAntigas) filtroAntigas.disabled = true;
+        carregando = true;
+        if (btnBuscar) btnBuscar.disabled = true;
+        if (btnLimparBusca) btnLimparBusca.disabled = true;
         paginador.setCarregando(true);
         // Limpa a tabela antes de carregar
         tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>`;
 
         try {
-            const response = await fetch('/admin/api/vendas?periodo=' + (filtroAntigas?.checked ? '30dias' : 'todas') + '&pagina=' + paginador.pagina, {
+            const response = await fetch('/admin/api/vendas?periodo=' + (filtroAntigas?.checked ? '30dias' : 'todas') + '&pagina=' + paginador.pagina + '&busca=' + encodeURIComponent(buscaAtiva), {
                 headers: { 'Accept': 'application/json' }
             });
 
@@ -55,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 paginador.atualizar(data.paginacao);
                 if (periodoInfo) periodoInfo.textContent = (filtroAntigas?.checked
                     ? 'Exibindo os últimos 30 dias.' : 'Exibindo todo o histórico.') +
+                    (buscaAtiva ? ' Busca aplicada: ' + buscaAtiva + '.' : '') +
                     ' O filtro apenas oculta vendas da listagem; nenhum registro é apagado.';
             } else {
                 throw new Error(data.message || "Erro ao buscar dados.");
@@ -71,6 +80,9 @@ document.addEventListener('DOMContentLoaded', () => {
             linha.appendChild(celula); tabelaCorpo.appendChild(linha);
             totalArrecadadoEl.textContent = '--'; totalCartelasEl.textContent = '--';
         } finally {
+            carregando = false;
+            if (btnBuscar) btnBuscar.disabled = false;
+            if (btnLimparBusca) btnLimparBusca.disabled = false;
             paginador.setCarregando(false);
             if (filtroAntigas) filtroAntigas.disabled = false;
         }
@@ -104,6 +116,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (filtroAntigas) filtroAntigas.addEventListener('change', () => {
+        paginador.resetar(); return carregarRelatorio();
+    });
+
+    formBusca?.addEventListener('submit', event => {
+        event.preventDefault();
+        if (carregando) return;
+        buscaAtiva = inputBusca.value.trim();
+        paginador.resetar(); return carregarRelatorio();
+    });
+    btnLimparBusca?.addEventListener('click', () => {
+        if (carregando) return;
+        inputBusca.value = ''; buscaAtiva = '';
         paginador.resetar(); return carregarRelatorio();
     });
 
