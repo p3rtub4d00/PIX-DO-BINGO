@@ -127,17 +127,18 @@
       <div class="section-heading">
         <div>
           <span class="section-eyebrow">RODADA ATUAL</span>
-          <h2>Prêmios da rodada</h2>
+          <h2 id="rotulo-rodada-premios">Prêmios das cartelas à venda</h2>
         </div>
         <span class="secure-pill"><i class="fa-brands fa-pix"></i> Pagamento via PIX</span>
       </div>
 
+      <p id="oferta-compra-regular" role="status">Confira os prêmios desta rodada antes de comprar.</p>
       <div class="prize-grid">
         <article class="prize-card line">
           <span class="prize-icon"><i class="fa-solid fa-medal"></i></span>
           <small>Linha</small>
-          <strong id="index-premio-linha">R$ ...</strong>
-          <span>Premiação parcial</span>
+          <strong id="index-premio-linha">Aguardando...</strong>
+          <span>Consulte a disponibilidade nesta rodada</span>
         </article>
         <article class="prize-card jackpot">
           <span class="prize-icon"><i class="fa-solid fa-trophy"></i></span>
@@ -240,6 +241,7 @@
       <div class="modal-header-icon"><i class="fa-solid fa-cart-shopping"></i></div>
       <h2 class="modal-title" id="modal-titulo">Finalizar Compra</h2>
       <span id="modal-titulo-sorteio" style="display:none"></span>
+      <p id="oferta-checkout-regular" role="status"></p>
       <form id="form-checkout">
         <div class="form-grupo"><label>Nome completo</label><input type="text" id="modal-nome" placeholder="Seu nome" required></div>
         <div class="form-grupo"><label>WhatsApp</label><input type="tel" id="modal-telefone" placeholder="(DD) 99999-9999" required></div>
@@ -284,7 +286,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/acesso-cliente.js"></script>
-<script src="/script.js"></script>
+<script src="/script.js?v=meta-linha20261215"></script>
 <script>
 (function(){
   const basePriceEl=document.getElementById('index-preco-cartela');

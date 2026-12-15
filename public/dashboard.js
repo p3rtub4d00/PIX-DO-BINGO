@@ -699,8 +699,8 @@ document.addEventListener('DOMContentLoaded', () => {
             dashPremioCheiaEl.textContent = formatarBRL(configs.sorteio_especial_valor);
         } else {
             if(parentLinha) parentLinha.style.display = 'flex';
-            dashPremioLinhaEl.textContent = formatarBRL(configs.premio_linha);
-            dashPremioCheiaEl.textContent = formatarBRL(configs.premio_cheia);
+            dashPremioLinhaEl.textContent = Number(configs.premio_linha_atual ?? configs.premio_linha) > 0 ? formatarBRL(configs.premio_linha_atual ?? configs.premio_linha) : 'Não disponível';
+            dashPremioCheiaEl.textContent = formatarBRL(configs.premio_cheia_atual ?? configs.premio_cheia);
         }
     }
 
@@ -854,3 +854,4 @@ document.addEventListener('DOMContentLoaded', () => {
     iniciarSlider();
     iniciarVencedoresCarousel();
 });
+

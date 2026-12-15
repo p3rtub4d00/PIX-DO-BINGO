@@ -49,11 +49,11 @@ test('relatório inclui meia-noite e último milissegundo e exclui dia anterior 
         { timestamp:new Date('2026-12-16T04:00:00.000Z'),valor_total:200 }
     ];
     let queries=0, filter;
-    const ctx={
+    const ctx={ gestorMeta:{status:async()=>({})}, PROXIMO_ALVO_LINHA_GLOBAL:400,
         sorteioEspecialEmAndamento:false,SORTEIO_ESPECIAL_DATAHORA:'',numeroDoSorteio:500,
         estadoJogo:'ESPERANDO',tempoRestante:20,getContagemJogadores:()=>({reais:2}),
         intervaloDiaPortoVelho:()=>intervaloDiaPortoVelho(new Date('2026-12-15T12:00:00Z')),console,
-        Venda:{aggregate:async pipeline=>{
+        Venda:{countDocuments:async()=>0, aggregate:async pipeline=>{
             if(queries++===0) return [{qtd:13,total:65}];
             filter=pipeline[0].$match.timestamp;
             const total=sales.filter(v=>v.timestamp>=filter.$gte&&v.timestamp<filter.$lt)
@@ -69,3 +69,4 @@ test('relatório inclui meia-noite e último milissegundo e exclui dia anterior 
     assert.equal(filter.$lte,undefined);
     assert.equal(filter.$lt.toISOString(),'2026-12-16T04:00:00.000Z');
 });
+

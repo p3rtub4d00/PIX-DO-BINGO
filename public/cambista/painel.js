@@ -38,8 +38,10 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => { elemento.style.display = 'none'; }, 5000);
     }
 
+    let ofertaAtual = null;
     // 1. Carregar Status do Cambista (Saldo e Nome)
     async function carregarStatus() {
+        ofertaAtual = null;
         try {
             const response = await fetch('/cambista/meu-status');
             if (!response.ok) {
@@ -51,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (data.success) {
                 welcomeEl.textContent = `Bem-vindo, ${data.usuario}!`;
                 saldoEl.textContent = formatarBRL(data.saldo);
+                ofertaAtual = data.oferta;
                 precoPorCartela = parseFloat(data.precoCartela || '5.00'); // Pega o preço da cartela
                 atualizarCustoVenda(); // Atualiza o custo
                 
@@ -91,9 +94,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            if (!confirm(`Confirmar venda de ${quantidade} cartela(s) para ${nome}?`)) {
-                return;
-            }
 
             btnGerar.disabled = true;
             btnGerar.textContent = 'Gerando...';
@@ -103,10 +103,13 @@ document.addEventListener('DOMContentLoaded', () => {
             btnImprimir.style.display = 'none';
 
             try {
+                await carregarStatus();
+                if (!ofertaAtual) throw new Error('Atualize o painel para consultar os prêmios.');
+                if (!confirm(`Linha: ${ofertaAtual.linha > 0 ? formatarBRL(ofertaAtual.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaAtual.cheia)}. Informe ao comprador. Confirmar venda?`)) return;
                 const response = await fetch('/cambista/gerar-cartelas', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({ nome, telefone, quantidade }),
+                    body: JSON.stringify({ nome, telefone, quantidade, oferta: ofertaAtual }),
                 });
 
                 const data = await response.json();
@@ -174,6 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
         divCartela.appendChild(footer);
         
+        if (cartelaObj?.premio_linha !== undefined) { const premios = document.createElement('p'); premios.textContent = `Linha: ${cartelaObj.premio_linha > 0 ? formatarBRL(cartelaObj.premio_linha) : 'não disponível'} • Cheia: ${formatarBRL(cartelaObj.premio_cheia)}`; divCartela.appendChild(premios); }
         return divCartela;
     }
     // ==================================================
@@ -257,3 +261,4 @@ document.addEventListener('DOMContentLoaded', () => {
     carregarStatus();
     carregarComissoes(); // <-- CHAMA A NOVA FUNÇÃO
 });
+

@@ -37,7 +37,7 @@ test('normaliza dinheiro e preserva os demais campos, sem modificar o pedido ori
     assert.deepEqual(body, original);
     assert.equal(result.premio_linha, '100.00'); assert.equal(result.preco_cartela, '0.25');
     assert.equal(result.duracao_espera, '20');
-    for (const chave of Object.keys(body).filter(chave => !campos.includes(chave) && chave !== 'duracao_espera')) assert.equal(result[chave], body[chave]);
+    for (const chave of Object.keys(body).filter(chave => !campos.includes(chave) && !['duracao_espera','proximo_alvo_linha_global'].includes(chave))) assert.equal(result[chave], body[chave]);
     assert.deepEqual(validarConfigValores({ premio_linha: 50 }), { premio_linha: '50.00' });
 });
 
@@ -47,7 +47,7 @@ function fixture(options = {}) {
     const start = source.indexOf("app.post('/admin/premios-e-preco'");
     const end = source.indexOf("\napp.post('/admin/gerar-cartelas'", start);
     const scope = { app: { post(route, auth, fn) { handler = fn; } }, checkAdmin() {}, validarConfigValores, validarConfigEspecial,
-        comProtecaoEspecial, protegerEspecialVendido, Venda: { async exists() { return false; } },
+        configsPublicas: x => x, comProtecaoEspecial, protegerEspecialVendido, Venda: { async exists() { return false; } },
         PagamentoPendente: { async exists() { return false; } },
         SORTEIO_ESPECIAL_ATIVO: 'false', SORTEIO_ESPECIAL_DATAHORA: '', sorteioEspecialEmAndamento: false,
         Config: { async findOne() { return { valor: '1000.00' }; },

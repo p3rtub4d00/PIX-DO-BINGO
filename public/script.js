@@ -92,12 +92,20 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- ================================================== ---
     // --- INÍCIO DA MODIFICAÇÃO (BOTÃO REGULAR APARECENDO) ---
     // --- ================================================== ---
+    let ofertaRegular = null;
     function atualizarValoresExibidos(data) {
         if (!data) return;
         console.log("Atualizando exibição de valores:", data);
         
         // Sorteio Padrão
-        if(indexPremioLinhaEl) indexPremioLinhaEl.textContent = formatarBRL(data.premio_linha);
+        ofertaRegular = { linha: Number(data.premio_linha), cheia: Number(data.premio_cheia) };
+        if(indexPremioLinhaEl) indexPremioLinhaEl.textContent = ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'Sem prêmio de linha';
+        const rotulo = document.getElementById('rotulo-rodada-premios');
+        if (rotulo) rotulo.textContent = `Prêmios do sorteio #${data.rodada_oferta || '—'} (cartelas à venda)`;
+        const aviso = document.getElementById('oferta-compra-regular');
+        if (aviso) aviso.textContent = `Linha: ${ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaRegular.cheia)}. Pix confirmado após o início pode aguardar outra rodada com os mesmos prêmios; consulte em Minhas compras.`;
+        const avisoCheckout = document.getElementById('oferta-checkout-regular');
+        if (avisoCheckout && !currentPaymentId) avisoCheckout.textContent = aviso?.textContent || '';
         if(indexPremioCheiaEl) indexPremioCheiaEl.textContent = formatarBRL(data.premio_cheia);
 
         const novoPreco = parseFloat(data.preco_cartela);
@@ -247,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnJogueAgora.addEventListener('click', () => {
             console.log("Botão 'Jogue Agora!' (Regular) clicado.");
             TIPO_COMPRA_ATUAL = 'regular';
+            document.getElementById('oferta-checkout-regular')?.removeAttribute('hidden');
             if(modalTitulo) modalTitulo.textContent = 'Complete seu Pedido';
             
             modal.style.display = 'flex';
@@ -259,6 +268,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnJogueEspecial.addEventListener('click', () => {
             console.log("Botão 'Jogue Agora!' (Especial) clicado.");
             TIPO_COMPRA_ATUAL = 'especial';
+            document.getElementById('oferta-checkout-regular')?.setAttribute('hidden', '');
             if(modalTitulo) modalTitulo.textContent = 'Sorteio Especial';
             
             modal.style.display = 'flex';
@@ -321,7 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Pega o código de referência salvo
             const refCodeAtual = sessionStorage.getItem('bingo_ref_code');
 
-            socket.emit(eventoSocket, { nome, telefone, quantidade, refCode: refCodeAtual }, (data) => {
+            socket.emit(eventoSocket, { nome, telefone, quantidade, refCode: refCodeAtual, oferta: ofertaRegular }, (data) => {
             // --- ================================================== ---
             // --- FIM DA MODIFICAÇÃO ---
             // --- ================================================== ---
@@ -403,6 +413,11 @@ document.addEventListener('DOMContentLoaded', () => {
             pararVerificadorPagamento(); 
             sessionStorage.removeItem('bingo_payment_id'); 
             
+            if (data.aguardandoRodada) {
+                fecharModal();
+                alert('Pagamento confirmado! Sua compra aguarda a próxima rodada com os mesmos prêmios. Consulte a situação em Meus jogos > Minhas compras.');
+                return;
+            }
             const nomeSalvo = sessionStorage.getItem('bingo_usuario_nome');
             if (nomeSalvo !== data.nome) {
                  console.warn("Pagamento aprovado, mas o nome não bate. Ignorando.");
@@ -527,6 +542,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         : `<span class="jogo-encerrado-info">Jogo Encerrado</span>`;
                 }
                 
+                if (venda.aguardandoRodada) botaoHtml = '<span class="jogo-encerrado-info">Pagamento confirmado. Aguardando rodada com os mesmos prêmios.</span>';
                 const tipoTexto = venda.tipo_sorteio === 'especial_agendado' 
                     ? '<span style="color:var(--color-pix-green); font-weight:bold;">(Sorteio Especial)</span>' 
                     : '(Sorteio Regular)';
@@ -542,7 +558,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 htmlInterno += `
                     <div class="cartela-encontrada-item">
                         <div class="cartela-info-wrapper">
-                            <span class="sorteio-id">Sorteio #${venda.sorteio_id_especial || venda.sorteio_id} ${tipoTexto}</span>
+                            <span class="sorteio-id">Sorteio #${venda.aguardandoRodada ? 'a definir' : (venda.sorteio_id_especial || venda.sorteio_id)} ${tipoTexto}</span>
                             <span class="sorteio-qtd">${venda.quantidade_cartelas} cartela(s)</span>
                             <span class="sorteio-data">Comprada em: ${venda.data_formatada}</span>
                         </div>

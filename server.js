@@ -30,6 +30,8 @@ const { consultarCartelasManuais } = require('./lib/consultar-cartelas-manuais')
 const { hashAcesso, podeAcessarVenda, filtroAcesso, telefoneAcesso, filtroTelefone } = require('./lib/acesso-cartelas');
 const { segredoSessao, prepararAdmin } = require('./lib/credenciais-seguras');
 const { criarLimiteAcesso } = require('./lib/limite-acesso');
+const { comProtecaoRegular } = require('./lib/proteger-rodada');
+const { criarGestorMeta, mesmaOferta } = require('./lib/meta-linha');
 const { validarWebhookMP } = require('./lib/validar-webhook-mp');
 
 // --- CONEXÃO COM MONGODB ---
@@ -54,6 +56,13 @@ const ConfigSchema = new mongoose.Schema({
 });
 const Config = mongoose.model('Config', ConfigSchema);
 
+// Contador e ofertas imutáveis de cada rodada regular.
+const ControleLinha = mongoose.model('ControleLinha', new mongoose.Schema({
+    _id: String, base: Number, consumido: Number, revisao: Number, criadoEm: Date
+}));
+const OfertaLinha = mongoose.model('OfertaLinha', new mongoose.Schema({
+    _id: String, linha: Number, cheia: Number, origem: String, metaCentavos: Number, devolvida: Boolean
+}));
 // Admin
 const AdminSchema = new mongoose.Schema({
     usuario: { type: String, required: true, unique: true },
@@ -84,6 +93,7 @@ const VendaSchema = new mongoose.Schema({
     cartelas_json: String,
     payment_id: String,
     manual_pedido_hash: String,
+    oferta_aguardada: mongoose.Schema.Types.Mixed,
     acesso_hash: String,
     acessos_hashes: [String],
     tipo_sorteio: { type: String, default: 'regular' },
@@ -343,7 +353,7 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                     
                     if (pendente) {
                         const compraConfirmada = conferirValorPagoPix(pendente, pag);
-                        const novaVenda = await confirmarVendaPix({
+                        const novaVenda = await comProtecaoRegular(() => confirmarVendaPix({
                             paymentId, pendente, Venda, Comissao, PagamentoPendente,
                             criarDadosVenda: () => {
                                 const dadosCompra = JSON.parse(pendente.dados_compra_json);
@@ -370,18 +380,21 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                                     
                                     for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(especialOriginal));
                                 } else {
-                                    let sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
+                                    const alvoAtual = rodadaVenda();
+                                    const ofertaPrometida = dadosCompra.oferta || { linha: Number(PREMIO_LINHA), cheia: Number(PREMIO_CHEIA) };
+                                    const sorteioAlvo = mesmaOferta(ofertaPrometida, ofertaRodada(alvoAtual)) ? alvoAtual : -1;
                                     vendaData.tipo_sorteio = 'regular';
                                     vendaData.sorteio_id = sorteioAlvo;
+                                    if (sorteioAlvo === -1) vendaData.oferta_aguardada = ofertaPrometida;
                                     
-                                    for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(sorteioAlvo));
+                                    if (sorteioAlvo !== -1) for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarCartelaRegular(sorteioAlvo));
                                 }
 
                                 vendaData.valor_total = valorTotal;
                                 vendaData.cartelas_json = JSON.stringify(cartelasGeradas);
                                 return vendaData;
                             }
-                        });
+                        }));
                         console.log(`Venda confirmada #${novaVenda._id} via Webhook.`);
                     } else {
                         const anuncio = await Advertisement.findOne({ payment_id: String(paymentId) });
@@ -417,6 +430,47 @@ let sorteioEspecialEmAndamento = false;
 let resultadoFinalAtual = null;
 let jogoInicializado = false;
 let PROXIMO_ALVO_LINHA_GLOBAL = 250;
+const ofertasLinha = new Map();
+const gestorMeta = criarGestorMeta({ mongoose, Venda, Controle: ControleLinha, Oferta: OfertaLinha });
+function ofertaRodada(id) {
+    const oferta = ofertasLinha.get(String(id));
+    if (!oferta) throw new Error('Oferta da rodada indisponível. Tente novamente.');
+    return oferta;
+}
+function gerarCartelaRegular(id) {
+    const o = ofertaRodada(id);
+    return { ...gerarDadosCartela(id), premio_linha: o.linha, premio_cheia: o.cheia };
+}
+function rodadaVenda() { return estadoJogo === 'ESPERANDO' && !sorteioEspecialEmAndamento ? numeroDoSorteio : numeroDoSorteio + 1; }
+function configsPublicas(map) {
+    const publicas = {};
+    for (const chave of ['premio_cheia','preco_cartela','sorteio_especial_ativo','sorteio_especial_datahora',
+        'sorteio_especial_valor','sorteio_especial_preco_cartela','mostrar_promocao_dashboard','mensagem_promocional_dashboard']) {
+        publicas[chave] = map[chave];
+    }
+    const venda = ofertaRodada(rodadaVenda()), atual = ofertaRodada(numeroDoSorteio);
+    return { ...publicas, premio_linha: String(venda.linha), premio_cheia: String(venda.cheia),
+        rodada_oferta: rodadaVenda(), premio_linha_atual: String(atual.linha), premio_cheia_atual: String(atual.cheia) };
+}
+async function emitirOfertas() {
+    const map = {}; (await Config.find({})).forEach(c => map[c.chave] = c.valor);
+    io.emit('configAtualizada', configsPublicas(map));
+}
+async function prepararOferta(id) {
+    const oferta = await gestorMeta.preparar(id, PROXIMO_ALVO_LINHA_GLOBAL, PREMIO_LINHA, PREMIO_CHEIA);
+    ofertasLinha.set(String(id), oferta);
+    await encaminharComprasAguardando(id, oferta);
+}
+async function encaminharComprasAguardando(id, oferta) {
+    const vendas = await Venda.find({ tipo_sorteio: 'regular', sorteio_id: -1 });
+    for (const venda of vendas) {
+        if (!mesmaOferta(venda.oferta_aguardada, oferta)) continue;
+        const cartelas = Array.from({ length: venda.quantidade_cartelas }, () => gerarCartelaRegular(id));
+        await Venda.updateOne({ _id: venda._id, sorteio_id: -1 }, { $set: {
+            sorteio_id: id, cartelas_json: JSON.stringify(cartelas) }, $unset: { oferta_aguardada: '' } });
+    }
+}
+
 
 async function carregarConfiguracoes() {
     try {
@@ -473,6 +527,10 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.get('/dashboard', (req, res) => res.sendFile(path.join(__dirname, 'public', 'dashboard.html')));
 app.get('/dashboard-real', (req, res) => res.sendFile(path.join(__dirname, 'public', 'dashboard.html')));
 app.get('/anuncie', (req, res) => res.sendFile(path.join(__dirname, 'public', 'anuncie.html')));
+app.get('/api/oferta-regular', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ rodada: rodadaVenda(), linha: ofertaRodada(rodadaVenda()).linha, cheia: ofertaRodada(rodadaVenda()).cheia });
+});
 app.get('/ping', (req, res) => res.send('pong'));
 
 function lerCartelasDaVenda(venda) {
@@ -949,7 +1007,7 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
         const novasConfigs = await Config.find({});
         const map = {};
         novasConfigs.forEach(c => map[c.chave] = c.valor);
-        io.emit('configAtualizada', map);
+        io.emit('configAtualizada', configsPublicas(map));
         
         res.json({ success: true });
         });
@@ -961,19 +1019,20 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
 app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
     try {
         const dados = validarVendaManual(req.body, PRECO_CARTELA);
-        const venda = await registrarVendaManual({
+        const venda = await comProtecaoRegular(() => registrarVendaManual({
             Venda, usuario: req.session.usuario, pedidoId: req.headers['idempotency-key'], dados,
             criarDados: () => {
                 if (sorteioEspecialEmAndamento) {
                     const error = new Error('Sorteio Especial em andamento'); error.status = 400; throw error;
                 }
                 const sorteioAlvo = estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1;
-                const cartelas = Array.from({ length: dados.quantidade }, () => gerarDadosCartela(sorteioAlvo));
+                if (!mesmaOferta(req.body.oferta, ofertaRodada(sorteioAlvo))) throw Object.assign(new Error('Os prêmios mudaram. Confira a oferta antes de vender.'), { status: 400 });
+                const cartelas = Array.from({ length: dados.quantidade }, () => gerarCartelaRegular(sorteioAlvo));
                 return { sorteio_id: sorteioAlvo, nome_jogador: dados.nome, telefone: dados.telefone,
                     quantidade_cartelas: dados.quantidade, valor_total: dados.valorTotal,
                     tipo_venda: 'Manual', tipo_sorteio: 'regular', cartelas_json: JSON.stringify(cartelas) };
             }
-        });
+        }));
         const cartelas = JSON.parse(venda.cartelas_json);
         const manualPlayerId = `db_${venda._id}`;
         const sorteioAlvoAtual = estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1;
@@ -1177,21 +1236,26 @@ app.get('/cambista/painel.html', checkCambista, (req, res) => res.sendFile(path.
 
 app.get('/cambista/meu-status', checkCambista, async (req, res) => {
     const c = await Cambista.findById(req.session.cambistaId);
-    res.json({ success: true, usuario: c.usuario, saldo: c.saldo_creditos, precoCartela: PRECO_CARTELA });
+    const o = ofertaRodada(rodadaVenda());
+    res.json({ success: true, usuario: c.usuario, saldo: c.saldo_creditos, precoCartela: PRECO_CARTELA, oferta: { linha: o.linha, cheia: o.cheia } });
 });
 
 app.post('/cambista/gerar-cartelas', checkCambista, async (req, res) => {
     try {
         const { quantidade, nome, telefone } = req.body || {};
-        const resultado = await realizarVendaCambista({
+        const resultado = await comProtecaoRegular(() => realizarVendaCambista({
             mongoose, Cambista, Venda, TransacaoCredito,
             quantidade, nome, telefone, precoCartela: PRECO_CARTELA,
             cambistaId: req.session.cambistaId,
             usuario: req.session.cambistaUsuario,
-            obterRodada: () => sorteioEspecialEmAndamento ? null
-                : (estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1),
-            gerarDadosCartela
-        });
+            obterRodada: () => {
+                if (sorteioEspecialEmAndamento) return null;
+                const id = rodadaVenda();
+                if (!mesmaOferta(req.body.oferta, ofertaRodada(id))) throw Object.assign(new Error('Os prêmios mudaram. Confira a oferta antes de vender.'), { status: 400 });
+                return id;
+            },
+            gerarDadosCartela: gerarCartelaRegular
+        }));
         // Não adiciona o socket do cambista como jogador: a rodada carrega a venda do banco.
         res.json({ success: true, ...resultado });
     } catch (e) {
@@ -1304,7 +1368,7 @@ let jogadores = {};
 let sorteioComPremioLinhaAutomatico = null;
 let premioLinhaForcado = null;
 let sorteioEmProcessamento = false;
-const INTERVALO_ALVO_PREMIO_LINHA_GLOBAL = 250;
+
 
 function gerarIdUnico() { return Math.random().toString(36).substring(2, 6); }
 
@@ -1390,186 +1454,6 @@ async function getUltimosVencedores() {
 }
 
 
-async function calcularArrecadacaoGlobalRegular() {
-    const resultado = await Venda.aggregate([
-        { $match: { tipo_sorteio: 'regular' } },
-        { $group: { _id: null, total: { $sum: "$valor_total" } } }
-    ]);
-
-    return resultado[0]?.total || 0;
-}
-
-function escolherJogadorRealParaPremioLinha(sorteioId, sorteadosAtuais) {
-    const candidatos = [];
-
-    for (const sid in jogadores) {
-        const jog = jogadores[sid];
-        if (jog.isBot || !jog.cartelas) continue;
-
-        const cartelasElegiveis = jog.cartelas
-            .map((cartela, indice) => ({ cartela, indice }))
-            .filter(item => item.cartela.s_id == sorteioId && checarVencedorLinha(item.cartela, sorteadosAtuais));
-
-        if (cartelasElegiveis.length > 0) {
-            candidatos.push({ sid, jog, cartelasElegiveis });
-        }
-    }
-
-    if (candidatos.length === 0) return null;
-
-    const jogadorEscolhido = candidatos[randomInt(0, candidatos.length)];
-    const cartelaEscolhida = jogadorEscolhido.cartelasElegiveis[randomInt(0, jogadorEscolhido.cartelasElegiveis.length)];
-
-    return {
-        sid: jogadorEscolhido.sid,
-        nome: jogadorEscolhido.jog.nome,
-        telefone: jogadorEscolhido.jog.telefone,
-        cartela: cartelaEscolhida.cartela,
-        indiceCartela: cartelaEscolhida.indice,
-        isManual: jogadorEscolhido.jog.isManual
-    };
-}
-
-function obterLinhasDaCartela(cartelaData) {
-    const c = cartelaData.data;
-    const linhas = [];
-
-    for (let i = 0; i < 5; i++) {
-        linhas.push(c[i].filter(n => n !== 'FREE'));
-    }
-
-    for (let i = 0; i < 5; i++) {
-        const coluna = [];
-        for (let j = 0; j < 5; j++) {
-            if (c[j][i] !== 'FREE') coluna.push(c[j][i]);
-        }
-        linhas.push(coluna);
-    }
-
-    const diagonalPrincipal = [];
-    const diagonalSecundaria = [];
-    for (let i = 0; i < 5; i++) {
-        if (c[i][i] !== 'FREE') diagonalPrincipal.push(c[i][i]);
-        if (c[i][4 - i] !== 'FREE') diagonalSecundaria.push(c[i][4 - i]);
-    }
-
-    linhas.push(diagonalPrincipal, diagonalSecundaria);
-    return linhas;
-}
-
-function escolherJogadorRealParaForcarLinha(sorteioId, sorteadosAtuais) {
-    const sorteadosSet = new Set(sorteadosAtuais);
-    const candidatos = [];
-
-    for (const sid in jogadores) {
-        const jog = jogadores[sid];
-        if (jog.isBot || !jog.cartelas) continue;
-
-        jog.cartelas.forEach((cartela, indiceCartela) => {
-            if (cartela.s_id != sorteioId) return;
-
-            const linhas = obterLinhasDaCartela(cartela);
-            let melhorLinha = null;
-            let menorQtdFaltantes = Infinity;
-
-            linhas.forEach(linha => {
-                const faltantes = linha.filter(numero => !sorteadosSet.has(numero));
-                if (faltantes.length < menorQtdFaltantes) {
-                    menorQtdFaltantes = faltantes.length;
-                    melhorLinha = { linha, faltantes };
-                }
-            });
-
-            if (melhorLinha) {
-                candidatos.push({
-                    sid,
-                    nome: jog.nome,
-                    telefone: jog.telefone,
-                    isManual: jog.isManual,
-                    cartela,
-                    indiceCartela,
-                    numerosLinhaAlvo: melhorLinha.linha
-                });
-            }
-        });
-    }
-
-    if (candidatos.length === 0) return null;
-    return candidatos[randomInt(0, candidatos.length)];
-}
-
-async function prepararForcamentoPremioLinhaSeNecessario(idSorteio) {
-    if (estadoJogo !== 'JOGANDO_LINHA' || sorteioEspecialEmAndamento) return false;
-    if (sorteioComPremioLinhaAutomatico === idSorteio) return false;
-    if (premioLinhaForcado && premioLinhaForcado.sorteioId === idSorteio) return true;
-
-    const arrecadacaoGlobal = await calcularArrecadacaoGlobalRegular();
-    if (arrecadacaoGlobal < PROXIMO_ALVO_LINHA_GLOBAL) return false;
-
-    const jogadorSelecionado = escolherJogadorRealParaForcarLinha(idSorteio, numerosSorteados);
-    if (!jogadorSelecionado) {
-        console.log(`Arrecadação global atingiu o alvo no sorteio #${idSorteio}, mas não há jogador real para forçar prêmio de linha.`);
-        return false;
-    }
-
-    premioLinhaForcado = {
-        ...jogadorSelecionado,
-        sorteioId: idSorteio
-    };
-
-    console.log(`Arrecadação global atingiu alvo no sorteio #${idSorteio}. Forçando prêmio de linha para jogador real ${jogadorSelecionado.nome}.`);
-    return true;
-}
-
-function obterNumeroForcadoParaLinha(idSorteio) {
-    if (!premioLinhaForcado || premioLinhaForcado.sorteioId !== idSorteio) return null;
-
-    const faltantes = premioLinhaForcado.numerosLinhaAlvo.filter(numero => !numerosSorteados.includes(numero));
-    const proximosDisponiveis = faltantes.filter(numero => numerosDisponiveis.includes(numero));
-    if (proximosDisponiveis.length === 0) return null;
-
-    return proximosDisponiveis[randomInt(0, proximosDisponiveis.length)];
-}
-
-async function liberarPremioLinhaAutomaticoPorLucro(idSorteio) {
-    if (estadoJogo !== 'JOGANDO_LINHA' || sorteioEspecialEmAndamento) return false;
-    if (sorteioComPremioLinhaAutomatico === idSorteio) return false;
-
-    const arrecadacaoGlobal = await calcularArrecadacaoGlobalRegular();
-    if (arrecadacaoGlobal < PROXIMO_ALVO_LINHA_GLOBAL) return false;
-
-    let vencedorReal = null;
-    if (premioLinhaForcado && premioLinhaForcado.sorteioId === idSorteio && checarVencedorLinha(premioLinhaForcado.cartela, numerosSorteados)) {
-        vencedorReal = premioLinhaForcado;
-    } else {
-        vencedorReal = escolherJogadorRealParaPremioLinha(idSorteio, numerosSorteados);
-    }
-
-    if (!vencedorReal) {
-        return false;
-    }
-
-    sorteioComPremioLinhaAutomatico = idSorteio;
-    PROXIMO_ALVO_LINHA_GLOBAL += INTERVALO_ALVO_PREMIO_LINHA_GLOBAL;
-    await Config.findOneAndUpdate(
-        { chave: 'proximo_alvo_linha_global' },
-        { valor: String(PROXIMO_ALVO_LINHA_GLOBAL.toFixed(2)) },
-        { upsert: true }
-    );
-
-    const empatados = coletarVencedores(jogadores, idSorteio,
-        cartela => checarVencedorLinha(cartela, numerosSorteados));
-    await premiarCartelasEmpatadas(idSorteio, 'Linha', empatados, PREMIO_LINHA);
-
-    estadoJogo = 'JOGANDO_CHEIA';
-    premioLinhaForcado = null;
-    await salvarEstadoJogo();
-    io.emit('estadoJogoUpdate', { sorteioId: idSorteio, estado: estadoJogo });
-
-    console.log(`Prêmio de linha liberado automaticamente no sorteio #${idSorteio} ao atingir arrecadação global alvo. Próximo alvo: R$ ${PROXIMO_ALVO_LINHA_GLOBAL.toFixed(2)}.`);
-    return true;
-}
-
 async function getAdminStatusData() {
     const idSorteioAtual = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
 
@@ -1580,6 +1464,7 @@ async function getAdminStatusData() {
         jogadoresReais: getContagemJogadores().reais,
         vendasProximoSorteio: { qtd_cartelas: 0, valor_total: 0 },
         receitaDoDia: 0,
+        metaLinha: { ...await gestorMeta.status(PROXIMO_ALVO_LINHA_GLOBAL), comprasAguardando: await Venda.countDocuments({ sorteio_id: -1, tipo_sorteio: 'regular' }) },
         proximoSorteioId: 0
     };
 
@@ -1626,17 +1511,27 @@ async function getAdminStatusData() {
 }
 
 // Loop Principal
-setInterval(() => {
-    if (!jogoInicializado) return;
-    verificarSorteioEspecial();
+let preparandoRodada = false;
+setInterval(async () => {
+    if (!jogoInicializado || preparandoRodada) return;
+    preparandoRodada = true;
+    try {
+    await verificarSorteioEspecial();
     if (estadoJogo === "ESPERANDO" && !sorteioEspecialEmAndamento) {
         tempoRestante--;
         if (tempoRestante % 5 === 0) salvarEstadoJogo(); // Salva periodicamente na espera
         
         if (tempoRestante <= 0) {
-            estadoJogo = "JOGANDO_LINHA";
-            io.emit('iniciarJogo');
-            iniciarNovaRodada();
+            try {
+                await comProtecaoRegular(async () => {
+                await gestorMeta.devolverSemVendas(numeroDoSorteio);
+                await prepararOferta(numeroDoSorteio + 1);
+                estadoJogo = ofertaRodada(numeroDoSorteio).linha > 0 ? 'JOGANDO_LINHA' : 'JOGANDO_CHEIA';
+                await emitirOfertas();
+                io.emit('iniciarJogo');
+                await iniciarNovaRodada();
+                });
+            } catch (e) { console.error('Falha ao preparar rodada:', e.message); }
         } else {
             io.emit('cronometroUpdate', { tempo: tempoRestante, sorteioId: numeroDoSorteio, estado: estadoJogo });
         }
@@ -1644,17 +1539,20 @@ setInterval(() => {
         const idAtual = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
         io.emit('estadoJogoUpdate', { sorteioId: idAtual, estado: estadoJogo });
     }
+    } catch (e) { console.error('Falha no ciclo da rodada:', e.message); }
+    finally { preparandoRodada = false; }
 }, 1000);
 
 async function verificarSorteioEspecial() {
     if (SORTEIO_ESPECIAL_ATIVO !== 'true' || !SORTEIO_ESPECIAL_DATAHORA || sorteioEspecialEmAndamento || estadoJogo !== 'ESPERANDO') return;
     try {
         const agendado = new Date(SORTEIO_ESPECIAL_DATAHORA + "-04:00");
-        if (new Date() >= agendado) await iniciarSorteioEspecial();
+        if (new Date() >= agendado) await comProtecaoRegular(iniciarSorteioEspecial);
     } catch(e) { console.error('Data especial inválida'); }
 }
 
 async function iniciarSorteioEspecial() {
+    await prepararOferta(numeroDoSorteio + 1);
     sorteioEspecialEmAndamento = true;
     sorteioComPremioLinhaAutomatico = null;
     premioLinhaForcado = null;
@@ -1782,19 +1680,9 @@ async function sortearNumero() {
     }
 
     const idSorteio = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
-    await prepararForcamentoPremioLinhaSeNecessario(idSorteio);
-    
-    const numeroForcado = obterNumeroForcadoParaLinha(idSorteio);
-    let num;
-    if (numeroForcado !== null) {
-        const indiceForcado = numerosDisponiveis.indexOf(numeroForcado);
-        num = numerosDisponiveis.splice(indiceForcado, 1)[0];
-    } else {
-        // --- SORTEIO SEGURO COM CRYPTO ---
-        const indiceSorteado = randomInt(0, numerosDisponiveis.length);
-        num = numerosDisponiveis.splice(indiceSorteado, 1)[0];
-    }
-    
+    const indiceSorteado = randomInt(0, numerosDisponiveis.length);
+    const num = numerosDisponiveis.splice(indiceSorteado, 1)[0];
+
     numerosSorteados.push(num);
     io.emit('novoNumeroSorteado', num);
     
@@ -1803,14 +1691,14 @@ async function sortearNumero() {
     
     const sSet = new Set(numerosSorteados);
 
-    if (await liberarPremioLinhaAutomaticoPorLucro(idSorteio)) return;
     
     if (estadoJogo === 'JOGANDO_LINHA') {
-        if (premioLinhaForcado && premioLinhaForcado.sorteioId === idSorteio) return;
-        const vencedores = coletarVencedores(jogadores, idSorteio,
-            cartela => checarVencedorLinha(cartela, numerosSorteados));
+        const premioDaRodada = ofertaRodada(idSorteio).linha;
+        const reais = Object.fromEntries(Object.entries(jogadores).filter(([,j]) => !j.isBot));
+        const vencedores = premioDaRodada > 0 ? coletarVencedores(reais, idSorteio,
+            cartela => checarVencedorLinha(cartela, numerosSorteados)) : [];
         if (vencedores.length) {
-            await premiarCartelasEmpatadas(idSorteio, 'Linha', vencedores, PREMIO_LINHA);
+            await premiarCartelasEmpatadas(idSorteio, 'Linha', vencedores, premioDaRodada);
             estadoJogo = 'JOGANDO_CHEIA';
             await salvarEstadoJogo();
             io.emit('estadoJogoUpdate', { sorteioId: idSorteio, estado: estadoJogo });
@@ -1822,7 +1710,7 @@ async function sortearNumero() {
         const vencedores = coletarVencedores(jogadores, idSorteio,
             cartela => checarVencedorCartelaCheia(cartela, sSet));
         if (vencedores.length) {
-            let premioTotal = parseFloat(PREMIO_CHEIA) || 0;
+            let premioTotal = sorteioEspecialEmAndamento ? 0 : ofertaRodada(idSorteio).cheia;
             if (sorteioEspecialEmAndamento) {
                 const confEspecial = await Config.findOne({ chave: 'sorteio_especial_valor' });
                 premioTotal = parseFloat(confEspecial?.valor || '1000') || 1000;
@@ -1834,7 +1722,7 @@ async function sortearNumero() {
             const linhas = await Vencedor.find({ sorteio_id: idSorteio, premio: 'Linha' }).lean();
             const vencedoresLinha = linhas.map(v => ({
                 nome: v.nome, cartelaId: v.cartela_id,
-                valor: v.valor_premio ?? (parseFloat(PREMIO_LINHA) || 0)
+                valor: v.valor_premio ?? (sorteioEspecialEmAndamento ? 0 : ofertaRodada(idSorteio).linha)
             }));
             const duracaoTelaFinalMs = 25000;
             resultadoFinalAtual = {
@@ -1932,7 +1820,10 @@ async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTot
     return resumo;
 }
 
-async function terminarRodada(vencedor, socketId, { notificarVencedor = true } = {}) {
+async function terminarRodada(vencedor, socketId, opcoes = {}) {
+    return comProtecaoRegular(() => concluirRodada(vencedor, socketId, opcoes));
+}
+async function concluirRodada(vencedor, socketId, { notificarVencedor = true } = {}) {
     if (intervaloSorteio) {
         clearInterval(intervaloSorteio);
         intervaloSorteio = null;
@@ -1962,6 +1853,7 @@ async function terminarRodada(vencedor, socketId, { notificarVencedor = true } =
     resultadoFinalAtual = null;
     tempoRestante = DURACAO_ESPERA_ATUAL;
     estadoJogo = "ESPERANDO";
+    await emitirOfertas();
     await salvarEstadoJogo(); // Salva que voltou para espera
 
     io.emit('estadoJogoUpdate', { sorteioId: numeroDoSorteio, estado: estadoJogo });
@@ -2003,7 +1895,7 @@ io.on('connection', async (socket) => {
         resultadoFinal: resultadoFinalAtual && Number(resultadoFinalAtual.exibirAte) > Date.now()
             ? resultadoFinalAtual
             : null,
-        configuracoes: configMap
+        configuracoes: configsPublicas(configMap)
     });
 
     socket.on('criarPagamento', async (dados, cb) => {
@@ -2019,6 +1911,9 @@ io.on('connection', async (socket) => {
             const acessoHash = hashAcesso(dados.acessoToken);
             if (!acessoHash) return cb({success:false, message:'Atualize a página para proteger o acesso à sua compra.'});
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
+            const ofertaCompra = { ...ofertaRodada(rodadaVenda()), rodada: rodadaVenda() };
+            if (!mesmaOferta(dados.oferta, ofertaCompra)) return cb({ success: false,
+                message: 'Os prêmios da rodada mudaram. Confira os valores e tente novamente.' });
             const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA);
             const total = precoSalvo.valor_total_centavos / 100;
             
@@ -2037,7 +1932,7 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar, ...precoSalvo },
+                { socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra, oferta: ofertaCompra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar, ...precoSalvo },
                 { upsert: true }
             );
             
@@ -2092,7 +1987,7 @@ io.on('connection', async (socket) => {
     socket.on('checarMeuPagamento', async (data) => {
         if (!hashAcesso(data?.acessoToken)) return;
         const v = await Venda.findOne({ payment_id: data.paymentId });
-        if(podeAcessarVenda(v, data.acessoToken)) socket.emit('pagamentoAprovado', { vendaId: v.id, nome: v.nome_jogador, telefone: v.telefone });
+        if(podeAcessarVenda(v, data.acessoToken)) socket.emit('pagamentoAprovado', { vendaId: v.id, nome: v.nome_jogador, telefone: v.telefone, aguardandoRodada: v.sorteio_id === -1 });
     });
 
     socket.on('buscarCartelasPorTelefone', async (data, cb) => {
@@ -2104,7 +1999,8 @@ io.on('connection', async (socket) => {
             $and: [privado],
             $or: [
                 { tipo_sorteio: 'especial_agendado' },
-                { tipo_sorteio: 'regular', sorteio_id: { $gte: numeroDoSorteio - 5 } }
+                { tipo_sorteio: 'regular', sorteio_id: { $gte: numeroDoSorteio - 5 } },
+                { tipo_sorteio: 'regular', sorteio_id: -1 }
             ]
         }).sort({ timestamp: -1 }).limit(20);
         
@@ -2115,7 +2011,8 @@ io.on('connection', async (socket) => {
             quantidade_cartelas: v.quantidade_cartelas,
             data_formatada: formatarDataBR(v.timestamp),
             nome_jogador: v.nome_jogador,
-            tipo_sorteio: v.tipo_sorteio
+            tipo_sorteio: v.tipo_sorteio,
+            aguardandoRodada: v.sorteio_id === -1
         }));
         
         const proximo = (estadoJogo==="ESPERANDO" && !sorteioEspecialEmAndamento) ? numeroDoSorteio : numeroDoSorteio+1;
@@ -2283,7 +2180,7 @@ async function recuperarPartidaSalva(salvo) {
     tempoRestante = salvo.tempo_restante ?? DURACAO_ESPERA_ATUAL;
     sorteioEspecialEmAndamento = especial;
     if (especial) SORTEIO_ESPECIAL_DATAHORA = especialId;
-    premioLinhaForcado = salvo.premio_linha_forcado || null;
+    premioLinhaForcado = null; // Nunca retoma direcionamento de números de versões antigas.
     sorteioComPremioLinhaAutomatico = salvo.sorteio_premio_linha_automatico ?? null;
     resultadoFinalAtual = salvo.resultado_final || null;
 
@@ -2301,11 +2198,25 @@ async function recuperarPartidaSalva(salvo) {
     console.log(`Partida recuperada: ${vendas.length} vendas, ${numerosSorteados.length} números preservados.`);
 }
 
+async function inicializarMetaLinha(salvo) {
+    const atual = salvo?.numero_sorteio || numeroDoSorteio;
+    await gestorMeta.inicializar([atual, atual + 1], PREMIO_LINHA, PREMIO_CHEIA);
+    for (const id of [atual, atual + 1]) {
+        const oferta = await OfertaLinha.findById(String(id)).lean();
+        if (oferta) ofertasLinha.set(String(id), oferta);
+    }
+    if (!ofertasLinha.has(String(atual))) await prepararOferta(atual);
+    if (!ofertasLinha.has(String(atual + 1))) await prepararOferta(atual + 1);
+    if (!salvo || salvo.estado === 'ESPERANDO') await encaminharComprasAguardando(atual, ofertaRodada(atual));
+    await encaminharComprasAguardando(atual + 1, ofertaRodada(atual + 1));
+}
+
 // Inicialização
 (async () => {
     await inicializarDados();
     await carregarConfiguracoes();
     const salvo = await GameState.findOne({ chave: 'estado_atual' });
+    await inicializarMetaLinha(salvo);
     await recuperarPartidaSalva(salvo);
     jogoInicializado = true;
     await expirarAnuncios().catch(e => console.error('Falha ao expirar anúncios:', e.message));

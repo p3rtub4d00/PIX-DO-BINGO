@@ -13,9 +13,9 @@ function fixture(options = {}) {
     let handler, generated = 0, saved = [], emissions = 0;
     const jogadores = {};
     const scope = { app: { post(route, auth, callback) { handler = callback; } }, checkAdmin() {},
-        validarVendaManual, registrarVendaManual, PRECO_CARTELA: '0.10', sorteioEspecialEmAndamento: false,
+        comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta, ofertaRodada:()=>({linha:100,cheia:500}), validarVendaManual, registrarVendaManual, PRECO_CARTELA: '0.10', sorteioEspecialEmAndamento: false,
         estadoJogo: 'ESPERANDO', numeroDoSorteio: 40,
-        gerarDadosCartela(id) { generated++; return { s_id: id, c_id: generated }; },
+        gerarCartelaRegular(id) { generated++; return { s_id: id, c_id: generated }; },
         Venda: { async findById(id) { return saved.find(v => v._id === id); },
             async create(data) { saved.push(data); return data; } },
         gerarIdUnico() { return 'teste'; }, jogadores,
@@ -25,7 +25,7 @@ function fixture(options = {}) {
         async request(body) {
             const response = { code: 200, status(code) { this.code = code; return this; },
                 json(data) { this.data = data; return this; } };
-            await handler({ body, session: { usuario: 'teste' }, headers: { 'idempotency-key': 'pedido-manual-teste-123456' } }, response); return response;
+            await handler({ body: body && !Array.isArray(body) ? { ...body, oferta:{linha:100,cheia:500} } : body, session: { usuario: 'teste' }, headers: { 'idempotency-key': 'pedido-manual-teste-123456' } }, response); return response;
         } };
 }
 

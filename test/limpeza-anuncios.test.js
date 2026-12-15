@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 async function iniciar(fail = false) {
     let calls = 0, listening = 0, errors = 0;
     const timers = [];
-    const scope = { async inicializarDados() {}, async carregarConfiguracoes() {},
+    const scope = { async inicializarMetaLinha() {}, async inicializarDados() {}, async carregarConfiguracoes() {},
         GameState: { async findOne() { return null; } }, async recuperarPartidaSalva() {},
         async expirarAnuncios() { calls++; if (fail) throw new Error('banco temporariamente indisponível'); },
         setInterval(callback, ms) { timers.push({ callback, ms }); },

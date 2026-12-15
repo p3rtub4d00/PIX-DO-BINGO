@@ -49,6 +49,9 @@ function webhook(p,paid=payment()) {
     const sales=new Map(),commissions=new Map();
     const match=(d,q)=>Object.entries(q).every(([k,v])=>String(d[k])===String(v));
     const ctx={
+        comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
+        rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
+        gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
         app:{post:(url,middleware,fn)=>{handler=fn;}},express:{raw:()=>()=>{}},
         validarWebhookMP: () => true, // Fixture financeira representa uma notificação já autenticada.
         MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{},
@@ -111,6 +114,9 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
     for(const evento of ['criarPagamento','criarPagamentoEspecial']) {
         const handlers={},saved=[],charged=[];
         const ctx={
+        comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
+        rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
+        gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
             comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,
             hashAcesso: require('../lib/acesso-cartelas').hashAcesso,
             socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
@@ -127,7 +133,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
         };
         vm.runInNewContext(source.slice(a,b),ctx);
         let result;
-        await handlers[evento]({acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
+        await handlers[evento]({oferta:{linha:100,cheia:500},acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
             preco_unitario_centavos:1,valor_total_centavos:1},r=>{result=r;});
         assert.equal(result.success,true);
         const unit=evento==='criarPagamento'?500:1000;
@@ -138,3 +144,11 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
     }
 });
 
+
+test('Pix atrasado com prêmios diferentes fica pago e aguardando sem gerar cartelas em outra oferta',async()=>{
+    const p=pending();const dados=JSON.parse(p.dados_compra_json);dados.oferta={linha:0,cheia:500};p.dados_compra_json=JSON.stringify(dados);
+    const h=webhook(p);await h.run();const venda=[...h.sales.values()][0];
+    assert.equal(h.status,200);assert.equal(venda.sorteio_id,-1);
+    assert.equal(venda.oferta_aguardada.linha,0);assert.equal(JSON.parse(venda.cartelas_json).length,0);
+    assert.equal(venda.valor_total,15);assert.equal(h.removed,1);
+});

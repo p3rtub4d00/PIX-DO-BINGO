@@ -20,7 +20,7 @@ function fixture({ players, phase='JOGANDO_CHEIA', special=false, fail=false }={
     const records=new Map(), events=[], timers=[];
     const round=special?'special':500;
     const ctx={
-        coletarVencedores, dividirPremio, crypto, Date,
+        coletarVencedores, dividirPremio, crypto, Date, ofertaRodada:()=>({linha:100,cheia:100}),
         jogadores:players || {}, estadoJogo:phase, sorteioEmProcessamento:false,
         numerosSorteados:phase==='JOGANDO_LINHA'?[1,2,3,4]:Array.from({length:23},(_,i)=>i+1),
         numerosDisponiveis:phase==='JOGANDO_LINHA'?[5]:[24], intervaloSorteio:1,
@@ -130,16 +130,12 @@ test('falha ao gravar não anuncia ganhadores nem encerra premiação',async()=>
     assert.equal(h.events.some(e=>e.event.includes('Ganhou')),false);
     assert.equal(h.ctx.sorteioEmProcessamento,false);
 });
-test('linha automática mantém seu gatilho e também divide entre todos os empatados',async()=>{
-    const h=fixture({phase:'JOGANDO_LINHA',players:{a:player('a',[card('a',500,true)]),b:player('b',[card('b',500,true)])}});
-    h.ctx.numerosSorteados=[1,2,3,4,5];
-    h.ctx.calcularArrecadacaoGlobalRegular=async()=>250;
-    h.ctx.escolherJogadorRealParaPremioLinha=()=>({nome:'a'});
-    vm.runInNewContext(automatic,h.ctx);
-    assert.equal(await h.ctx.liberarPremioLinhaAutomaticoPorLucro(500),true);
-    assert.equal(h.records.size,2);
-    assert.equal([...h.records.values()][0].valor_premio,50);
-    assert.equal(h.ctx.PROXIMO_ALVO_LINHA_GLOBAL,500);
+test('linha sem prêmio não registra vencedor e bots não disputam linha liberada',async()=>{
+    const h=fixture({phase:'JOGANDO_LINHA',players:{bot:{...player('bot',[card('bot',500,true)]),isBot:true}}});
+    await h.ctx.sortearNumero(); assert.equal(h.records.size,0);
+    const sem=fixture({phase:'JOGANDO_LINHA',players:{real:player('a',[card('a',500,true)])}});
+    sem.ctx.ofertaRodada=()=>({linha:0,cheia:100});
+    await sem.ctx.sortearNumero(); assert.equal(sem.records.size,0);
 });
 test('prêmio mantém soma exata mesmo com 101 cartelas e poucos centavos',()=>{
     for(const total of [0.01,1,100,999.99]) {
@@ -147,3 +143,4 @@ test('prêmio mantém soma exata mesmo com 101 cartelas e poucos centavos',()=>{
         assert.equal(parts.reduce((n,v)=>n+v.valorCentavos,0),Math.round(total*100));
     }
 });
+

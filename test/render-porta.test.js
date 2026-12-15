@@ -10,7 +10,7 @@ test('inicialização abre HTTP em IPv4 0.0.0.0 após recuperar a partida', asyn
     const real = http.createServer((req, res) => res.end('ok'));
     t.after(() => new Promise(resolve => { real.closeAllConnections(); real.close(resolve); }));
     let recuperada = false, binding;
-    const scope = { async inicializarDados() {}, async carregarConfiguracoes() {},
+    const scope = { async inicializarMetaLinha() {}, async inicializarDados() {}, async carregarConfiguracoes() {},
         GameState: { async findOne() { return null; } },
         async recuperarPartidaSalva() { recuperada = true; }, async expirarAnuncios() {}, setInterval() {},
         PORTA: 0, console: { log() {}, error() {} },

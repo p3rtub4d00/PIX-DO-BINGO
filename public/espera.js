@@ -100,6 +100,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         normalizarDadosJogador(meta);
 
+        const primeira = cartelas[0];
+        if (primeira.premio_linha !== undefined && !document.getElementById('premios-desta-compra')) {
+            const aviso = document.createElement('p'); aviso.id = 'premios-desta-compra'; aviso.setAttribute('role', 'status');
+            const brl = valor => Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            aviso.textContent = `Prêmios desta compra — Linha: ${primeira.premio_linha > 0 ? brl(primeira.premio_linha) : 'não disponível'}. Cartela cheia: ${brl(primeira.premio_cheia)}.`;
+            cartelasContainer.before(aviso);
+        }
         cartelasSalvas = cartelas;
         totalDeCartelas = cartelas.length;
         cartelaAtualIndex = 0;

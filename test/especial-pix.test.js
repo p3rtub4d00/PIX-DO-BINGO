@@ -35,6 +35,9 @@ function fixture({savedId=original,metadataId,existing=false,tipo='especial'}={}
     if(existing) sales.set('existing',{_id:'existing',payment_id:'123',sorteio_id_especial:original,valor_total:20});
     const match=(d,q)=>Object.entries(q).every(([k,v])=>String(d[k])===String(v));
     const ctx={
+        comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
+        rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
+        gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
         app:{post:(url,middleware,fn)=>{handler=fn;}},express:{raw:()=>()=>{}},
         validarWebhookMP: () => true, // Assinatura é exercitada nos testes específicos do webhook.
         MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{},Payment:class{async get(){return payment;}},
@@ -79,6 +82,9 @@ test('repetição de venda especial já concluída não precisa adivinhar identi
 test('checkout captura identificador antes da API e ignora campo enviado pelo navegador',async()=>{
     const handlers={},saved=[],bodies=[];
     const ctx={
+        comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
+        rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
+        gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
         comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,
         hashAcesso: require('../lib/acesso-cartelas').hashAcesso,
         socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
@@ -94,7 +100,7 @@ test('checkout captura identificador antes da API e ignora campo enviado pelo na
     const a=source.indexOf("    socket.on('criarPagamentoEspecial',");
     vm.runInNewContext(source.slice(a,source.indexOf("    socket.on('checarMeuPagamento',",a)),ctx);
     let result;
-    await handlers.criarPagamentoEspecial({acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
+    await handlers.criarPagamentoEspecial({oferta:{linha:100,cheia:500},acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
         sorteio_id_especial:'falso'},r=>{result=r;});
     assert.equal(result.success,true);
     assert.equal(saved[0].sorteio_id_especial,original);

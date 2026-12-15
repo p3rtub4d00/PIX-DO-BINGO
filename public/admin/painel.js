@@ -51,6 +51,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (adminStatusErrorEl) adminStatusErrorEl.style.display = 'none';
 
+        const metaStatus = document.getElementById('meta-linha-status');
+        if (metaStatus && data.metaLinha) metaStatus.textContent = `Saldo acumulado: ${formatarBRL(data.metaLinha.saldo)} • Meta por liberação: ${formatarBRL(data.metaLinha.meta)} • Compras aguardando prêmios compatíveis: ${data.metaLinha.comprasAguardando || 0}`;
         statusJogoEl.textContent = data.estado ? data.estado.replace('_', ' ') : 'Desconhecido';
         sorteioAtualEl.textContent = `#${data.sorteioAtual || '---'}`;
         tempoRestanteEl.textContent = formatarTempo(data.tempoRestante);
@@ -132,10 +134,14 @@ document.addEventListener('DOMContentLoaded', () => {
             previewContainer.innerHTML = ''; avisoImpressao.textContent = 'Gerando cartelas...';
             avisoImpressao.style.display = 'block'; btnImprimir.style.display = 'none';
             try {
+                const ofertaResposta = await fetch('/api/oferta-regular', { cache: 'no-store' });
+                if (!ofertaResposta.ok) throw new Error('Não foi possível consultar os prêmios.');
+                const oferta = await ofertaResposta.json();
+                if (!pedidoPendente && !confirm(`Sorteio #${oferta.rodada}. Linha: ${oferta.linha > 0 ? formatarBRL(oferta.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(oferta.cheia)}. Informe os prêmios ao comprador. Confirmar venda?`)) return;
                 const pedidoId = obterPedidoManual({ nome, telefone, quantidade });
                 const response = await fetch('/admin/gerar-cartelas', {
                     method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': pedidoId },
-                    body: JSON.stringify({ nome, telefone, quantidade }),
+                    body: JSON.stringify({ nome, telefone, quantidade, oferta }),
                 });
                 if (!response.ok) {
                     let errorMsg = `Erro ${response.status}`;
@@ -214,6 +220,7 @@ document.addEventListener('DOMContentLoaded', () => {
         divCartela.appendChild(footer);
         // --- Fim da Modificação ---
         
+        if (cartelaObj?.premio_linha !== undefined) { const premios = document.createElement('p'); premios.textContent = `Linha: ${cartelaObj.premio_linha > 0 ? formatarBRL(cartelaObj.premio_linha) : 'não disponível'} • Cheia: ${formatarBRL(cartelaObj.premio_cheia)}`; divCartela.appendChild(premios); }
         return divCartela;
     }
     // ==========================================================

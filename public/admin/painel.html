@@ -102,8 +102,9 @@
                     <input type="number" id="duracao-espera" step="1" min="10" placeholder="Ex: 20" required>
                 </div>
                 <div class="form-grupo form-grupo-inline">
-                    <label for="proximo-alvo-linha-global">Próximo Alvo Arrecadação Linha (R$):</label>
-                    <input type="number" id="proximo-alvo-linha-global" step="0.01" min="0" placeholder="Ex: 250.00" required>
+                    <p id="meta-linha-status" role="status">Carregando saldo da meta...</p><small>Acumula vendas regulares confirmadas desde a atualização. Cada meta libera uma rodada futura; o excedente permanece. Alterações não mudam prêmios já anunciados.</small>
+                    <label for="proximo-alvo-linha-global">Meta por liberação de linha (R$):</label>
+                    <input type="number" id="proximo-alvo-linha-global" step="0.01" min="0.01" placeholder="Ex: 250.00" required>
                 </div>
 
                 
@@ -164,7 +165,7 @@
     </main>
     
     <script src="/socket.io/socket.io.js"></script> 
-    <script src="painel.js"></script>
+    <script src="painel.js?v=meta-linha20261215"></script>
 <script src="/admin/acessos.js"></script>
 </body>
 

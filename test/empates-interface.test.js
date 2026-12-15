@@ -51,7 +51,7 @@ test('telão apresenta nomes e valores de todos os empatados e preserva resultad
 });
 test('histórico público mantém todos os empatados mesmo acima do limite de dez',async()=>{
     const source=read('server.js');
-    const fn=source.slice(source.indexOf('async function getUltimosVencedores()'),source.indexOf('async function calcularArrecadacaoGlobalRegular()'));
+    const fn=source.slice(source.indexOf('async function getUltimosVencedores()'),source.indexOf('async function getAdminStatusData()'));
     const docs=Array.from({length:12},(_,i)=>({sorteio_id:'500',premio:'Linha',nome:'Pessoa '+i,valor_premio:1,quantidade_vencedores:12,cartela_id:String(i)}));
     const ctx={MAX_VENCEDORES_HISTORICO:10,Vencedor:{find:filter=>({
         sort:()=>filter?docs:{limit:async()=>docs.slice(0,10)}
@@ -61,3 +61,4 @@ test('histórico público mantém todos os empatados mesmo acima do limite de de
     assert.equal(result.length,12);
     assert.equal(result[11].cartelaId,'11');
 });
+
