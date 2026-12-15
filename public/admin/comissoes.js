@@ -89,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Função para marcar uma comissão como paga
     async function marcarComoPago(id, botao) {
+        if (botao.disabled) return;
         botao.disabled = true;
         botao.textContent = 'Aguarde...';
 
@@ -105,6 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const result = await response.json();
 
             if (response.ok && result.success) {
+                if (result.jaPaga) alert(result.message);
                 // Atualiza a UI na linha específica
                 const linha = botao.closest('tr');
                 if (linha) {
@@ -119,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     botao.classList.add('btn-pago');
                 }
                 // Recarrega os dados para atualizar o total pendente
-                carregarComissoes();
+                await carregarComissoes();
             } else {
                 throw new Error(result.message || "Erro ao atualizar status");
             }
@@ -134,7 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Delegação de evento na tabela
     tabelaCorpo.addEventListener('click', (event) => {
-        if (event.target.classList.contains('btn-pagar')) {
+        if (event.target.classList.contains('btn-pagar') && !event.target.disabled) {
             const id = event.target.dataset.id;
             if (id) {
                 if (confirm(`Confirmar pagamento para a comissão ID #${id}?`)) {
@@ -147,3 +149,4 @@ document.addEventListener('DOMContentLoaded', () => {
     // Carrega o relatório ao iniciar a página
     carregarComissoes();
 });
+

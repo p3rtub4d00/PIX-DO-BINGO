@@ -22,6 +22,7 @@ const { registrarVendaManual } = require('./lib/venda-manual-idempotente');
 const { validarConfigValores } = require('./lib/validar-config-valores');
 const { validarConfigEspecial } = require('./lib/validar-config-especial');
 const { comProtecaoEspecial, protegerEspecialVendido } = require('./lib/proteger-especial-vendido');
+const { confirmarComissaoPaga } = require('./lib/confirmar-comissao-paga');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -1068,8 +1069,14 @@ app.get('/admin/api/comissoes', checkAdmin, async (req, res) => {
 });
 
 app.post('/admin/api/comissao/pagar', checkAdmin, async (req, res) => {
-    await Comissao.findByIdAndUpdate(req.body.id, { status_pagamento: 'pago' });
-    res.json({ success: true });
+    try {
+        res.json(await confirmarComissaoPaga({ Comissao, id: req.body?.id }));
+    } catch (error) {
+        const status = [400, 404, 409].includes(error.status) ? error.status : 503;
+        if (status === 503) console.error('Falha ao confirmar comissão:', error.message);
+        res.status(status).json({ success: false, message: status === 503
+            ? 'Não foi possível confirmar a comissão. Atualize a listagem e tente novamente.' : error.message });
+    }
 });
 
 // --- ROTAS CAMBISTA (CORRIGIDO PARA LER O BODY) ---
