@@ -34,7 +34,8 @@ test('normaliza dinheiro e preserva os demais campos, sem modificar o pedido ori
     const original = { ...body }, result = validarConfigValores(body);
     assert.deepEqual(body, original);
     assert.equal(result.premio_linha, '100.00'); assert.equal(result.preco_cartela, '0.25');
-    for (const chave of Object.keys(body).filter(chave => !campos.includes(chave))) assert.equal(result[chave], body[chave]);
+    assert.equal(result.duracao_espera, '20');
+    for (const chave of Object.keys(body).filter(chave => !campos.includes(chave) && chave !== 'duracao_espera')) assert.equal(result[chave], body[chave]);
     assert.deepEqual(validarConfigValores({ premio_linha: 50 }), { premio_linha: '50.00' });
 });
 
@@ -67,5 +68,33 @@ test('formulário válido é salvo e comunicado normalmente', async () => {
     assert.equal(res.code, 200); assert.equal(res.data.success, true);
     assert.equal(h.writes.length, 5); assert.equal(h.writes[2].update.valor, '0.50');
     assert.equal(h.writes[3].update.valor, '10'); assert.equal(h.writes[4].update.valor, '20');
+    assert.equal(h.reloads, 1); assert.equal(h.emits, 1);
+});
+
+test('tempo de espera recusa vazio, zero, negativos, frações e tipos inválidos', () => {
+    for (const valor of ['', ' ', 0, '0', -1, '-20', 1.5, '20.5', '20seg', '1e3',
+        null, undefined, NaN, Infinity, true, [], {}, Number.MAX_SAFE_INTEGER + 1]) {
+        assert.throws(() => validarConfigValores({ duracao_espera: valor }), { status: 400 });
+    }
+});
+
+test('tempo de espera aceita inteiros positivos e preserva atualizações de outros campos', () => {
+    for (const valor of [1, 10, 20, 120, '60', ' 30 ']) {
+        assert.equal(validarConfigValores({ duracao_espera: valor }).duracao_espera, String(Number(valor)));
+    }
+    assert.equal(Object.hasOwn(validarConfigValores({ premio_linha: 100 }), 'duracao_espera'), false);
+});
+
+test('tempo inválido impede qualquer gravação, recarga ou emissão', async () => {
+    const h = fixture();
+    const res = await h.request({ premio_linha: 100, min_bots: 10, duracao_espera: -20 });
+    assert.equal(res.code, 400); assert.match(res.data.message, /Tempo de espera/);
+    assert.equal(h.writes.length, 0); assert.equal(h.reloads, 0); assert.equal(h.emits, 0);
+});
+
+test('tempo válido é gravado como segundos inteiros sem alterar a configuração dos bots', async () => {
+    const h = fixture(); const res = await h.request({ duracao_espera: 60, min_bots: 80, max_bots: 150 });
+    assert.equal(res.code, 200); assert.equal(h.writes[0].update.valor, '60');
+    assert.equal(h.writes[1].update.valor, '80'); assert.equal(h.writes[2].update.valor, '150');
     assert.equal(h.reloads, 1); assert.equal(h.emits, 1);
 });

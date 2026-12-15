@@ -305,7 +305,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 premio_linha: parseFloat(premioLinhaInput.value),
                 premio_cheia: parseFloat(premioCheiaInput.value),
                 preco_cartela: parseFloat(precoCartelaInput.value),
-                duracao_espera: parseInt(duracaoEsperaInput.value, 10), 
+                duracao_espera: Number(duracaoEsperaInput.value),
                 proximo_alvo_linha_global: parseFloat(proximoAlvoLinhaGlobalInput.value),
                 min_bots: parseInt(minBotsInput.value, 10), 
                 max_bots: parseInt(maxBotsInput.value, 10), 
