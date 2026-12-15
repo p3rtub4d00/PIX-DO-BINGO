@@ -882,7 +882,7 @@ app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
     const cartelas = [];
     for(let i=0; i<quantidade; i++) cartelas.push(gerarDadosCartela(sorteioAlvo));
     
-    await Venda.create({
+    const venda = await Venda.create({
         sorteio_id: sorteioAlvo,
         nome_jogador: nome,
         telefone: telefone,
@@ -894,7 +894,7 @@ app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
     });
 
     const manualPlayerId = `manual_${gerarIdUnico()}`;
-    jogadores[manualPlayerId] = { nome, telefone, isManual: true, cartelas };
+    jogadores[manualPlayerId] = { vendaId: String(venda._id), nome, telefone, isManual: true, cartelas };
     io.emit('contagemJogadores', getContagemJogadores());
     
     res.json(cartelas);
@@ -1556,7 +1556,7 @@ async function iniciarSorteioEspecial() {
     const vendas = await Venda.find({ tipo_sorteio: 'especial_agendado', sorteio_id_especial: SORTEIO_ESPECIAL_DATAHORA });
     vendas.forEach(v => {
         const cartelas = JSON.parse(v.cartelas_json);
-        jogadores[`especial_${v._id}`] = { nome: v.nome_jogador, telefone: v.telefone, isManual: true, cartelas };
+        jogadores[`especial_${v._id}`] = { vendaId: String(v._id), nome: v.nome_jogador, telefone: v.telefone, isManual: true, cartelas };
     });
 
     const nBots = calcularQuantidadeBots(MIN_BOTS_ATUAL, MAX_BOTS_ATUAL);
@@ -1608,13 +1608,15 @@ async function iniciarNovaRodada() {
         });
 
         vendasDoSorteio.forEach(venda => {
-            const jaConectado = Object.values(jogadores).some(j => j.telefone === venda.telefone);
+            const vendaId = String(venda._id);
+            const jaConectado = Object.values(jogadores).some(j => !j.isBot && j.vendaId === vendaId);
 
             if (!jaConectado) {
                 const cartelas = JSON.parse(venda.cartelas_json);
                 const playerKey = `db_${venda._id}`;
                 
                 jogadores[playerKey] = {
+                    vendaId,
                     nome: venda.nome_jogador,
                     telefone: venda.telefone,
                     isManual: true, // Gerenciado pelo servidor (inclui cambistas)
@@ -2043,7 +2045,17 @@ io.on('connection', async (socket) => {
             }
             if (!socket.connected) return;
 
+            // Mantém a compra anterior quando a mesma conexão abre outra venda.
+            const anterior = jogadores[socket.id];
+            if (anterior && !anterior.isBot && anterior.vendaId && anterior.vendaId !== vendaId) {
+                jogadores[`db_${anterior.vendaId}`] = { ...anterior, isManual: true };
+            }
+            // A mesma venda participa uma única vez, mesmo ao reconectar ou abrir outra aba.
+            for (const [id, jogador] of Object.entries(jogadores)) {
+                if (!jogador.isBot && jogador.vendaId === vendaId) delete jogadores[id];
+            }
             jogadores[socket.id] = {
+                vendaId,
                 nome: venda.nome_jogador,
                 telefone: venda.telefone,
                 cartelas
@@ -2065,7 +2077,15 @@ io.on('connection', async (socket) => {
     });
     
     socket.on('disconnect', () => {
-        if(jogadores[socket.id]) { delete jogadores[socket.id]; io.emit('contagemJogadores', getContagemJogadores()); }
+        const jogador = jogadores[socket.id];
+        if (jogador) {
+            // A compra continua participando após fechar a página.
+            if (!jogador.isBot && jogador.vendaId) {
+                jogadores[`db_${jogador.vendaId}`] = { ...jogador, isManual: true };
+            }
+            delete jogadores[socket.id];
+            io.emit('contagemJogadores', getContagemJogadores());
+        }
     });
 });
 
