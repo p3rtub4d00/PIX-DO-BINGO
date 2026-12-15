@@ -10,6 +10,7 @@ const { randomInt } = require('crypto'); // Importando randomInt especificamente
 const mongoose = require('mongoose');
 const MongoStore = require('connect-mongo');
 const { confirmarVendaPix } = require('./lib/confirmar-venda-pix');
+const { realizarVendaCambista } = require('./lib/venda-cambista');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -1058,48 +1059,29 @@ app.get('/cambista/meu-status', checkCambista, async (req, res) => {
 });
 
 app.post('/cambista/gerar-cartelas', checkCambista, async (req, res) => {
-    if (sorteioEspecialEmAndamento) return res.status(400).json({ success: false, message: 'Sorteio Especial em andamento' });
-    
-    const { quantidade, nome, telefone } = req.body;
-    const preco = parseFloat(PRECO_CARTELA);
-    const total = quantidade * preco;
-    const cambistaId = req.session.cambistaId;
-    
-    const cambista = await Cambista.findById(cambistaId);
-    if (cambista.saldo_creditos < total) return res.status(400).json({ success: false, message: 'Saldo insuficiente' });
-    
-    cambista.saldo_creditos -= total;
-    await cambista.save();
-    
-    const sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
-    const cartelas = [];
-    for(let i=0; i<quantidade; i++) cartelas.push(gerarDadosCartela(sorteioAlvo));
-    
-    const novaVenda = await Venda.create({
-        sorteio_id: sorteioAlvo,
-        nome_jogador: nome,
-        telefone: telefone,
-        quantidade_cartelas: quantidade,
-        valor_total: total,
-        tipo_venda: 'Cambista',
-        cartelas_json: JSON.stringify(cartelas),
-        cambista_id: cambistaId,
-        tipo_sorteio: 'regular'
-    });
-    
-    await TransacaoCredito.create({
-        cambista_id: cambistaId,
-        admin_usuario: req.session.cambistaUsuario,
-        valor_alteracao: -total,
-        tipo: 'venda',
-        venda_id: novaVenda._id
-    });
-    
-    // ATENÇÃO: NÃO ADICIONAMOS A "jogadores" MANUALMENTE AQUI PARA EVITAR DUPLICIDADE.
-    // O SOCKET DO CAMBISTA NÃO É UM JOGADOR.
-    // A FUNÇÃO iniciarNovaRodada VAI LER ESTA VENDA DO BANCO E INSERIR NO JOGO AUTOMATICAMENTE.
-    
-    res.json({ success: true, novoSaldo: cambista.saldo_creditos, cartelas });
+    try {
+        const { quantidade, nome, telefone } = req.body || {};
+        const resultado = await realizarVendaCambista({
+            mongoose, Cambista, Venda, TransacaoCredito,
+            quantidade, nome, telefone, precoCartela: PRECO_CARTELA,
+            cambistaId: req.session.cambistaId,
+            usuario: req.session.cambistaUsuario,
+            obterRodada: () => sorteioEspecialEmAndamento ? null
+                : (estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1),
+            gerarDadosCartela
+        });
+        // Não adiciona o socket do cambista como jogador: a rodada carrega a venda do banco.
+        res.json({ success: true, ...resultado });
+    } catch (e) {
+        const status = [400, 403, 503].includes(e.status) ? e.status : 500;
+        if (status === 500) console.error('Erro na venda do cambista:', e.message);
+        res.status(status).json({
+            success: false,
+            message: status === 500
+                ? 'Não foi possível concluir a venda. Atualize o saldo e o histórico antes de tentar novamente.'
+                : e.message
+        });
+    }
 });
 
 app.get('/cambista/minhas-comissoes', checkCambista, async (req, res) => {
