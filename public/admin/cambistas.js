@@ -144,7 +144,7 @@ document.addEventListener('DOMContentLoaded', () => {
     formCreditos.addEventListener('submit', async (e) => {
         e.preventDefault();
         const cambistaId = selectCambistaRecarga.value;
-        const valor = parseFloat(inputValorRecarga.value);
+        const valor = Number(inputValorRecarga.value);
         const btn = formCreditos.querySelector('button');
 
         if (!cambistaId || !valor || valor <= 0) {
@@ -253,3 +253,4 @@ document.addEventListener('DOMContentLoaded', () => {
     // Carrega tudo ao iniciar
     carregarCambistas();
 });
+

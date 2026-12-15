@@ -23,6 +23,7 @@ const { validarConfigValores } = require('./lib/validar-config-valores');
 const { validarConfigEspecial } = require('./lib/validar-config-especial');
 const { comProtecaoEspecial, protegerEspecialVendido } = require('./lib/proteger-especial-vendido');
 const { confirmarComissaoPaga } = require('./lib/confirmar-comissao-paga');
+const { validarRecarga } = require('./lib/validar-recarga');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -1032,17 +1033,20 @@ app.post('/admin/api/cambistas/toggle-status', checkAdmin, async (req, res) => {
 });
 
 app.post('/admin/api/cambistas/adicionar-creditos', checkAdmin, async (req, res) => {
-    const { cambistaId, valor } = req.body;
-    const cambista = await Cambista.findByIdAndUpdate(cambistaId, { $inc: { saldo_creditos: parseFloat(valor) } }, { new: true });
-    
-    await TransacaoCredito.create({
-        cambista_id: cambistaId,
-        admin_usuario: req.session.usuario,
-        valor_alteracao: parseFloat(valor),
-        tipo: 'recarga'
-    });
-    
-    res.json({ success: true, novoSaldo: cambista.saldo_creditos });
+    try {
+        const { cambistaId, valor } = validarRecarga(req.body);
+        const cambista = await Cambista.findByIdAndUpdate(cambistaId, { $inc: { saldo_creditos: valor } }, { new: true });
+        if (!cambista) return res.status(404).json({ success: false, message: 'Cambista não encontrado.' });
+        await TransacaoCredito.create({
+            cambista_id: cambistaId, admin_usuario: req.session.usuario,
+            valor_alteracao: valor, tipo: 'recarga'
+        });
+        res.json({ success: true, novoSaldo: cambista.saldo_creditos });
+    } catch (error) {
+        if (error.status !== 400) console.error('Falha ao confirmar recarga:', error.message);
+        res.status(error.status === 400 ? 400 : 503).json({ success: false, message: error.status === 400
+            ? error.message : 'Não foi possível confirmar a recarga. Confira o saldo e o histórico antes de tentar novamente.' });
+    }
 });
 app.get('/admin/api/comissoes', checkAdmin, async (req, res) => {
     const comissoes = await Comissao.find()
