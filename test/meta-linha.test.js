@@ -50,7 +50,7 @@ test('fila de Pix mantém compra paga até encontrar prêmio compatível e não 
 test('configuração pública exibe oferta à venda e da partida sem expor meta nem saldo',()=>{
     const source=fs.readFileSync(require('node:path').join(__dirname,'..','server.js'),'utf8');
     const fn=source.slice(source.indexOf('function configsPublicas('),source.indexOf('async function emitirOfertas('));
-    const ctx={rodadaVenda:()=>501,numeroDoSorteio:500,ofertaRodada:id=>({linha:id===500?100:0,cheia:250})};
+    const ctx={PRECO_CARTELA:'0.50',rodadaVenda:()=>501,numeroDoSorteio:500,ofertaRodada:id=>({linha:id===500?100:0,cheia:250})};
     vm.runInNewContext(fn,ctx);const data=ctx.configsPublicas({proximo_alvo_linha_global:400,preco_cartela:'0.50'});
     assert.equal(data.premio_linha,'0');assert.equal(data.premio_linha_atual,'100');
     assert.equal(data.proximo_alvo_linha_global,undefined);assert.equal(data.rodada_oferta,501);

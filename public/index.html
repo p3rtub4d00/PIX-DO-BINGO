@@ -286,7 +286,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/acesso-cliente.js"></script>
-<script src="/script.js?v=meta-linha20261215"></script>
+<script src="/script.js?v=premios-aleatorios20261215"></script>
 <script>
 (function(){
   const basePriceEl=document.getElementById('index-preco-cartela');
@@ -300,17 +300,17 @@
   const timerSource=document.getElementById('status-cronometro');
 
   function parsePrice(){
-    const raw=(basePriceEl?.textContent||'').replace(/[^0-9,.-]/g,'').replace('.','').replace(',','.');
+    const raw=(document.getElementById('index-preco-cartela')?.textContent||'').replace(/[^0-9,.-]/g,'').replace('.','').replace(',','.');
     const n=Number(raw);
     return Number.isFinite(n)?n:0;
   }
-  function syncPackagePrices(){
-    const unit=parsePrice();
+  function syncPackagePrices(preco){
+    const unit=typeof preco==='number'?preco:parsePrice();
     [5,10,25,50].forEach(q=>{
       const el=document.getElementById('package-price-'+q);
       if(el) el.textContent=unit?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(unit*q):'R$ ...';
     });
-    document.querySelectorAll('.price-mirror').forEach(el=>el.textContent=basePriceEl?.textContent||'R$ ...');
+    document.querySelectorAll('.price-mirror').forEach(el=>el.textContent=unit?new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(unit):'R$ ...');
   }
   document.querySelectorAll('[data-package]').forEach(btn=>btn.addEventListener('click',()=>{
     if(modalQty) modalQty.value=btn.dataset.package;
@@ -320,6 +320,7 @@
   if(basePriceEl) new MutationObserver(syncPackagePrices).observe(basePriceEl,{childList:true,subtree:true,characterData:true});
   if(prizeSource) new MutationObserver(()=>{if(heroPrize) heroPrize.textContent=prizeSource.textContent;if(mobileHeroPrize)mobileHeroPrize.textContent=prizeSource.textContent}).observe(prizeSource,{childList:true,subtree:true,characterData:true});
   if(timerSource) new MutationObserver(()=>{if(heroTimer) heroTimer.textContent=timerSource.textContent;if(mobileHeroTimer)mobileHeroTimer.textContent=timerSource.textContent}).observe(timerSource,{childList:true,subtree:true,characterData:true});
+  window.addEventListener('bingoPrecoAtualizado',e=>syncPackagePrices(e.detail));
   syncPackagePrices();
   if(heroPrize&&mobileHeroPrize) mobileHeroPrize.textContent=heroPrize.textContent;
   if(heroTimer&&mobileHeroTimer) mobileHeroTimer.textContent=heroTimer.textContent;

@@ -49,7 +49,7 @@ function webhook(p,paid=payment()) {
     const sales=new Map(),commissions=new Map();
     const match=(d,q)=>Object.entries(q).every(([k,v])=>String(d[k])===String(v));
     const ctx={
-        comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
+        mesmaCotacao: require('../lib/meta-linha').mesmaOferta, comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
         rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
         app:{post:(url,middleware,fn)=>{handler=fn;}},express:{raw:()=>()=>{}},
@@ -114,7 +114,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
     for(const evento of ['criarPagamento','criarPagamentoEspecial']) {
         const handlers={},saved=[],charged=[];
         const ctx={
-        comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
+        mesmaCotacao: require('../lib/meta-linha').mesmaOferta, comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
         rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
             comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,

@@ -98,7 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.log("Atualizando exibição de valores:", data);
         
         // Sorteio Padrão
-        ofertaRegular = { linha: Number(data.premio_linha), cheia: Number(data.premio_cheia) };
+        ofertaRegular = { linha: Number(data.premio_linha), cheia: Number(data.premio_cheia), preco:Number(data.preco_cartela) };
         if(indexPremioLinhaEl) indexPremioLinhaEl.textContent = ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'Sem prêmio de linha';
         const rotulo = document.getElementById('rotulo-rodada-premios');
         if (rotulo) rotulo.textContent = `Prêmios do sorteio #${data.rodada_oferta || '—'} (cartelas à venda)`;
@@ -111,6 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const novoPreco = parseFloat(data.preco_cartela);
         if (!isNaN(novoPreco) && novoPreco > 0) {
             PRECO_CARTELA_ATUAL = novoPreco;
+            window.dispatchEvent(new CustomEvent('bingoPrecoAtualizado', { detail:novoPreco }));
             const precoFormatado = formatarBRL(PRECO_CARTELA_ATUAL);
             if(indexPrecoCartelaEl) indexPrecoCartelaEl.textContent = precoFormatado;
         }

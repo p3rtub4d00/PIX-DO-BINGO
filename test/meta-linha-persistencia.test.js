@@ -51,3 +51,12 @@ test('rodada sem compradores devolve crédito uma única vez e rodada vendida pr
     await g.preparar(102,400,100,250);b.add({tipo_sorteio:'regular',sorteio_id:102,valor_total:1});
     await g.devolverSemVendas(102);assert.equal((await g.status(400)).saldo,401);
 });
+test('prêmio e preço da combinação ficam congelados na rodada após reinício e troca do modo',async()=>{
+ const b=banco(),g=b.gestor();await g.inicializar([100],100,250);
+ b.add({tipo_sorteio:'regular',sorteio_id:100,valor_total:400});
+ const o=await g.preparar(101,400,50,100,{preco:0.25,nome:'Popular',perfil:'p'});
+ assert.equal(o.preco,0.25);assert.equal(o.linha,50);assert.equal(o.cheia,100);
+ const repetida=await b.gestor().preparar(101,400,100,250,{preco:0.5,nome:'Outro',perfil:'x'});
+ assert.equal(repetida.preco,0.25);assert.equal(repetida.perfil,'p');assert.equal(repetida.cheia,100);
+ const semMeta=await g.preparar(102,400,100,250,{preco:0.5});assert.equal(semMeta.linha,0);assert.equal(semMeta.preco,0.5);assert.equal(semMeta.linha_programada,100);
+});

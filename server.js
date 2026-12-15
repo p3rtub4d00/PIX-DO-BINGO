@@ -31,6 +31,7 @@ const { hashAcesso, podeAcessarVenda, filtroAcesso, telefoneAcesso, filtroTelefo
 const { segredoSessao, prepararAdmin } = require('./lib/credenciais-seguras');
 const { criarLimiteAcesso } = require('./lib/limite-acesso');
 const { comProtecaoRegular } = require('./lib/proteger-rodada');
+const { PADRAO, validarProgramacao, escolherConfiguracao, versaoProgramacao } = require('./lib/programacao-premios');
 const { criarGestorMeta, mesmaOferta } = require('./lib/meta-linha');
 const { validarWebhookMP } = require('./lib/validar-webhook-mp');
 
@@ -61,7 +62,7 @@ const ControleLinha = mongoose.model('ControleLinha', new mongoose.Schema({
     _id: String, base: Number, consumido: Number, revisao: Number, criadoEm: Date
 }));
 const OfertaLinha = mongoose.model('OfertaLinha', new mongoose.Schema({
-    _id: String, linha: Number, cheia: Number, origem: String, metaCentavos: Number, devolvida: Boolean
+    _id: String, linha: Number, cheia: Number, origem: String, metaCentavos: Number, devolvida: Boolean, preco: Number, nome: String, perfil: String, linha_programada: Number
 }));
 // Admin
 const AdminSchema = new mongoose.Schema({
@@ -430,6 +431,7 @@ let sorteioEspecialEmAndamento = false;
 let resultadoFinalAtual = null;
 let jogoInicializado = false;
 let PROXIMO_ALVO_LINHA_GLOBAL = 250;
+let programacaoPremios = PADRAO;
 const ofertasLinha = new Map();
 const gestorMeta = criarGestorMeta({ mongoose, Venda, Controle: ControleLinha, Oferta: OfertaLinha });
 function ofertaRodada(id) {
@@ -441,6 +443,10 @@ function gerarCartelaRegular(id) {
     const o = ofertaRodada(id);
     return { ...gerarDadosCartela(id), premio_linha: o.linha, premio_cheia: o.cheia };
 }
+function precoRodada() { return Number(ofertaRodada(rodadaVenda()).preco ?? PRECO_CARTELA); }
+function mesmaCotacao(a, b) {
+    return mesmaOferta(a,b) && (b.preco === undefined || Number(a?.preco) === Number(b.preco));
+}
 function rodadaVenda() { return estadoJogo === 'ESPERANDO' && !sorteioEspecialEmAndamento ? numeroDoSorteio : numeroDoSorteio + 1; }
 function configsPublicas(map) {
     const publicas = {};
@@ -449,7 +455,7 @@ function configsPublicas(map) {
         publicas[chave] = map[chave];
     }
     const venda = ofertaRodada(rodadaVenda()), atual = ofertaRodada(numeroDoSorteio);
-    return { ...publicas, premio_linha: String(venda.linha), premio_cheia: String(venda.cheia),
+    return { ...publicas, premio_linha: String(venda.linha), premio_cheia: String(venda.cheia), preco_cartela: String(venda.preco ?? PRECO_CARTELA),
         rodada_oferta: rodadaVenda(), premio_linha_atual: String(atual.linha), premio_cheia_atual: String(atual.cheia) };
 }
 async function emitirOfertas() {
@@ -457,7 +463,8 @@ async function emitirOfertas() {
     io.emit('configAtualizada', configsPublicas(map));
 }
 async function prepararOferta(id) {
-    const oferta = await gestorMeta.preparar(id, PROXIMO_ALVO_LINHA_GLOBAL, PREMIO_LINHA, PREMIO_CHEIA);
+    const c = escolherConfiguracao(programacaoPremios, { linha:Number(PREMIO_LINHA), cheia:Number(PREMIO_CHEIA), preco:Number(PRECO_CARTELA) });
+    const oferta = await gestorMeta.preparar(id, PROXIMO_ALVO_LINHA_GLOBAL, c.linha, c.cheia, c);
     ofertasLinha.set(String(id), oferta);
     await encaminharComprasAguardando(id, oferta);
 }
@@ -481,6 +488,7 @@ async function carregarConfiguracoes() {
         PREMIO_LINHA = map.premio_linha || '100.00';
         PREMIO_CHEIA = map.premio_cheia || '500.00';
         PRECO_CARTELA = map.preco_cartela || '5.00';
+        programacaoPremios = map.programacao_premios ? validarProgramacao(JSON.parse(map.programacao_premios)) : PADRAO;
         DURACAO_ESPERA_ATUAL = parseInt(map.duracao_espera) || 20;
         MIN_BOTS_ATUAL = parseInt(map.min_bots) || 80;
         MAX_BOTS_ATUAL = parseInt(map.max_bots) || 150;
@@ -529,7 +537,7 @@ app.get('/dashboard-real', (req, res) => res.sendFile(path.join(__dirname, 'publ
 app.get('/anuncie', (req, res) => res.sendFile(path.join(__dirname, 'public', 'anuncie.html')));
 app.get('/api/oferta-regular', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ rodada: rodadaVenda(), linha: ofertaRodada(rodadaVenda()).linha, cheia: ofertaRodada(rodadaVenda()).cheia });
+    res.json({ rodada: rodadaVenda(), linha: ofertaRodada(rodadaVenda()).linha, cheia: ofertaRodada(rodadaVenda()).cheia, preco: precoRodada() });
 });
 app.get('/ping', (req, res) => res.send('pong'));
 
@@ -984,6 +992,30 @@ app.post('/admin/api/acessos/:id/autorizar', checkAdmin, async (req, res) => {
     } catch { res.status(503).json({ success: false, message: 'Falha ao autorizar acesso.' }); }
 });
 
+app.get('/admin/api/programacao-premios', checkAdmin, async (req,res) => {
+    try {
+        const doc = await Config.findOne({ chave:'programacao_premios' });
+        res.set('Cache-Control','no-store');
+        res.json({ success:true, programa:doc ? validarProgramacao(JSON.parse(doc.valor)) : PADRAO, versao:versaoProgramacao(doc?.valor) });
+    } catch { res.status(503).json({ success:false, message:'Não foi possível consultar as combinações.' }); }
+});
+app.put('/admin/api/programacao-premios', checkAdmin, async (req,res) => {
+    try {
+        const programa = validarProgramacao(req.body?.programa);
+        await comProtecaoRegular(async () => {
+            const doc = await Config.findOne({ chave:'programacao_premios' });
+            if (req.body.versao !== versaoProgramacao(doc?.valor)) throw Object.assign(new Error('As combinações mudaram em outra janela. Recarregue antes de salvar.'),{status:409});
+            const valor = JSON.stringify(programa);
+            if (doc) {
+                const r = await Config.updateOne({ _id:doc._id, valor:doc.valor },{ $set:{valor} });
+                if (!r.matchedCount) throw Object.assign(new Error('Atualização concorrente. Recarregue as combinações.'),{status:409});
+            } else await Config.create({chave:'programacao_premios',valor});
+            programacaoPremios = programa;
+            res.json({success:true,versao:versaoProgramacao(valor)});
+        });
+    } catch(e) { res.status(e.status===400?400:e.status===409||e.code===11000?409:503).json({success:false,message:e.status?e.message:'Não foi possível salvar as combinações.'}); }
+});
+
 app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     const configs = await Config.find({});
     const map = {};
@@ -994,6 +1026,7 @@ app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
 app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     try {
         await comProtecaoEspecial(async () => {
+        if (Object.hasOwn(req.body || {}, 'programacao_premios')) throw Object.assign(new Error('Use a área de combinações para alterar a programação.'), { status:400 });
         const dados = validarConfigEspecial(validarConfigValores(req.body), {
             ativo: SORTEIO_ESPECIAL_ATIVO, datahora: SORTEIO_ESPECIAL_DATAHORA,
             emAndamento: sorteioEspecialEmAndamento
@@ -1018,21 +1051,23 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
 
 app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
     try {
-        const dados = validarVendaManual(req.body, PRECO_CARTELA);
-        const venda = await comProtecaoRegular(() => registrarVendaManual({
+        const venda = await comProtecaoRegular(async () => {
+        const dados = validarVendaManual(req.body, precoRodada());
+        return registrarVendaManual({
             Venda, usuario: req.session.usuario, pedidoId: req.headers['idempotency-key'], dados,
             criarDados: () => {
                 if (sorteioEspecialEmAndamento) {
                     const error = new Error('Sorteio Especial em andamento'); error.status = 400; throw error;
                 }
                 const sorteioAlvo = estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1;
-                if (!mesmaOferta(req.body.oferta, ofertaRodada(sorteioAlvo))) throw Object.assign(new Error('Os prêmios mudaram. Confira a oferta antes de vender.'), { status: 400 });
+                if (!mesmaCotacao(req.body.oferta, ofertaRodada(sorteioAlvo))) throw Object.assign(new Error('Os prêmios mudaram. Confira a oferta antes de vender.'), { status: 400 });
                 const cartelas = Array.from({ length: dados.quantidade }, () => gerarCartelaRegular(sorteioAlvo));
                 return { sorteio_id: sorteioAlvo, nome_jogador: dados.nome, telefone: dados.telefone,
                     quantidade_cartelas: dados.quantidade, valor_total: dados.valorTotal,
                     tipo_venda: 'Manual', tipo_sorteio: 'regular', cartelas_json: JSON.stringify(cartelas) };
             }
-        }));
+        });
+        });
         const cartelas = JSON.parse(venda.cartelas_json);
         const manualPlayerId = `db_${venda._id}`;
         const sorteioAlvoAtual = estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1;
@@ -1237,7 +1272,7 @@ app.get('/cambista/painel.html', checkCambista, (req, res) => res.sendFile(path.
 app.get('/cambista/meu-status', checkCambista, async (req, res) => {
     const c = await Cambista.findById(req.session.cambistaId);
     const o = ofertaRodada(rodadaVenda());
-    res.json({ success: true, usuario: c.usuario, saldo: c.saldo_creditos, precoCartela: PRECO_CARTELA, oferta: { linha: o.linha, cheia: o.cheia } });
+    res.json({ success: true, usuario: c.usuario, saldo: c.saldo_creditos, precoCartela: precoRodada(), oferta: { linha: o.linha, cheia: o.cheia, preco: precoRodada() } });
 });
 
 app.post('/cambista/gerar-cartelas', checkCambista, async (req, res) => {
@@ -1245,13 +1280,13 @@ app.post('/cambista/gerar-cartelas', checkCambista, async (req, res) => {
         const { quantidade, nome, telefone } = req.body || {};
         const resultado = await comProtecaoRegular(() => realizarVendaCambista({
             mongoose, Cambista, Venda, TransacaoCredito,
-            quantidade, nome, telefone, precoCartela: PRECO_CARTELA,
+            quantidade, nome, telefone, precoCartela: precoRodada(),
             cambistaId: req.session.cambistaId,
             usuario: req.session.cambistaUsuario,
             obterRodada: () => {
                 if (sorteioEspecialEmAndamento) return null;
                 const id = rodadaVenda();
-                if (!mesmaOferta(req.body.oferta, ofertaRodada(id))) throw Object.assign(new Error('Os prêmios mudaram. Confira a oferta antes de vender.'), { status: 400 });
+                if (!mesmaCotacao(req.body.oferta, ofertaRodada(id))) throw Object.assign(new Error('Os prêmios mudaram. Confira a oferta antes de vender.'), { status: 400 });
                 return id;
             },
             gerarDadosCartela: gerarCartelaRegular
@@ -1912,9 +1947,9 @@ io.on('connection', async (socket) => {
             if (!acessoHash) return cb({success:false, message:'Atualize a página para proteger o acesso à sua compra.'});
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
             const ofertaCompra = { ...ofertaRodada(rodadaVenda()), rodada: rodadaVenda() };
-            if (!mesmaOferta(dados.oferta, ofertaCompra)) return cb({ success: false,
+            if (!mesmaCotacao(dados.oferta, ofertaCompra)) return cb({ success: false,
                 message: 'Os prêmios da rodada mudaram. Confira os valores e tente novamente.' });
-            const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA);
+            const precoSalvo = congelarPrecoPix(quantidade, ofertaCompra.preco ?? PRECO_CARTELA);
             const total = precoSalvo.valor_total_centavos / 100;
             
             const payment = new Payment(mpClient);
@@ -2201,6 +2236,8 @@ async function recuperarPartidaSalva(salvo) {
 async function inicializarMetaLinha(salvo) {
     const atual = salvo?.numero_sorteio || numeroDoSorteio;
     await gestorMeta.inicializar([atual, atual + 1], PREMIO_LINHA, PREMIO_CHEIA);
+    // Congela o preço antigo das ofertas anteriores antes de permitir novas combinações.
+    await OfertaLinha.updateMany({ preco: { $exists: false } }, { $set: { preco:Number(PRECO_CARTELA) } });
     for (const id of [atual, atual + 1]) {
         const oferta = await OfertaLinha.findById(String(id)).lean();
         if (oferta) ofertasLinha.set(String(id), oferta);

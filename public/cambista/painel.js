@@ -105,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 await carregarStatus();
                 if (!ofertaAtual) throw new Error('Atualize o painel para consultar os prêmios.');
-                if (!confirm(`Linha: ${ofertaAtual.linha > 0 ? formatarBRL(ofertaAtual.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaAtual.cheia)}. Informe ao comprador. Confirmar venda?`)) return;
+                if (!confirm(`Linha: ${ofertaAtual.linha > 0 ? formatarBRL(ofertaAtual.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaAtual.cheia)}. Preço por cartela: ${formatarBRL(ofertaAtual.preco)}. Informe ao comprador. Confirmar venda?`)) return;
                 const response = await fetch('/cambista/gerar-cartelas', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },

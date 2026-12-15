@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pix-do-bingo-public-v32';
+const CACHE_NAME = 'pix-do-bingo-public-v33';
 const urlsToCache = [
   '/', '/index.html', '/espera.html', '/jogo.html', '/dashboard.html',
   '/style.css', '/jogo.css', '/dashboard.css',
