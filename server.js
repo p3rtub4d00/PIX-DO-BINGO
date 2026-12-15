@@ -9,6 +9,7 @@ const crypto = require('crypto'); // Módulo nativo para criptografia
 const { randomInt } = require('crypto'); // Importando randomInt especificamente
 const mongoose = require('mongoose');
 const MongoStore = require('connect-mongo');
+const { confirmarVendaPix } = require('./lib/confirmar-venda-pix');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -304,54 +305,47 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                     const pendente = await PagamentoPendente.findOne({ payment_id: paymentId });
                     
                     if (pendente) {
-                        const dadosCompra = JSON.parse(pendente.dados_compra_json);
-                        const cambistaId = pendente.cambista_id;
-                        
-                        let cartelasGeradas = [];
-                        let valorTotal = 0;
-                        let vendaData = {
-                            nome_jogador: dadosCompra.nome,
-                            telefone: dadosCompra.telefone,
-                            quantidade_cartelas: dadosCompra.quantidade,
-                            tipo_venda: 'Online',
-                            payment_id: paymentId,
-                            cambista_id: cambistaId
-                        };
+                        const novaVenda = await confirmarVendaPix({
+                            paymentId, pendente, Venda, Comissao, PagamentoPendente,
+                            criarDadosVenda: () => {
+                                const dadosCompra = JSON.parse(pendente.dados_compra_json);
+                                const cambistaId = pendente.cambista_id;
+                                
+                                let cartelasGeradas = [];
+                                let valorTotal = 0;
+                                let vendaData = {
+                                    nome_jogador: dadosCompra.nome,
+                                    telefone: dadosCompra.telefone,
+                                    quantidade_cartelas: dadosCompra.quantidade,
+                                    tipo_venda: 'Online',
+                                    payment_id: paymentId,
+                                    cambista_id: cambistaId
+                                };
 
-                        if (dadosCompra.tipo_compra === 'especial') {
-                            const preco = parseFloat(PRECO_CARTELA_ESPECIAL_ATUAL);                            valorTotal = dadosCompra.quantidade * preco;
-                            vendaData.tipo_sorteio = 'especial_agendado';
-                            vendaData.sorteio_id_especial = SORTEIO_ESPECIAL_DATAHORA;
-                            vendaData.sorteio_id = 0;
-                            
-                            for(let i=0; i<dadosCompra.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
-                        } else {
-                            const preco = parseFloat(PRECO_CARTELA);
-                            valorTotal = dadosCompra.quantidade * preco;
-                            let sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
-                            vendaData.tipo_sorteio = 'regular';
-                            vendaData.sorteio_id = sorteioAlvo;
-                            
-                            for(let i=0; i<dadosCompra.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(sorteioAlvo));
-                        }
+                                if (dadosCompra.tipo_compra === 'especial') {
+                                    const preco = parseFloat(PRECO_CARTELA_ESPECIAL_ATUAL);
+                                    valorTotal = dadosCompra.quantidade * preco;
+                                    vendaData.tipo_sorteio = 'especial_agendado';
+                                    vendaData.sorteio_id_especial = SORTEIO_ESPECIAL_DATAHORA;
+                                    vendaData.sorteio_id = 0;
+                                    
+                                    for(let i=0; i<dadosCompra.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
+                                } else {
+                                    const preco = parseFloat(PRECO_CARTELA);
+                                    valorTotal = dadosCompra.quantidade * preco;
+                                    let sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
+                                    vendaData.tipo_sorteio = 'regular';
+                                    vendaData.sorteio_id = sorteioAlvo;
+                                    
+                                    for(let i=0; i<dadosCompra.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(sorteioAlvo));
+                                }
 
-                        vendaData.valor_total = valorTotal;
-                        vendaData.cartelas_json = JSON.stringify(cartelasGeradas);
-
-                        const novaVenda = await Venda.create(vendaData);
-                        console.log(`Venda criada #${novaVenda._id} via Webhook.`);
-
-                        if (cambistaId) {
-                            await Comissao.create({
-                                cambista_id: cambistaId,
-                                venda_id: novaVenda._id,
-                                valor_venda: valorTotal,
-                                valor_comissao: valorTotal * 0.30,
-                                status_pagamento: 'pendente'
-                            });
-                        }
-
-                        await PagamentoPendente.deleteOne({ _id: pendente._id });
+                                vendaData.valor_total = valorTotal;
+                                vendaData.cartelas_json = JSON.stringify(cartelasGeradas);
+                                return vendaData;
+                            }
+                        });
+                        console.log(`Venda confirmada #${novaVenda._id} via Webhook.`);
                     } else {
                         const anuncio = await Advertisement.findOne({ payment_id: String(paymentId) });
                         if (anuncio && anuncio.payment_status !== 'approved') {
@@ -364,7 +358,8 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                     }
                 }
             } catch(errPayment) {
-                console.error("Erro ao buscar pagamento no MP:", errPayment);
+                console.error("Erro ao processar pagamento no MP:", errPayment);
+                return res.sendStatus(500);
             }
         }
         res.sendStatus(200);
