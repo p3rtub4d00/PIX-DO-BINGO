@@ -281,7 +281,8 @@ const sessionMiddleware = session({
     saveUninitialized: false,
     store: MongoStore.create({ 
         mongoUrl: MONGO_URI,
-        collectionName: 'sessions' 
+        // Coleção exclusiva: evita índices incompatíveis de outros sistemas no mesmo banco.
+        collectionName: 'pix_do_bingo_http_sessions' 
     }),
     cookie: { maxAge: 1000 * 60 * 60 * 24 * 7 }
 });
