@@ -79,6 +79,7 @@ test('checkout captura identificador antes da API e ignora campo enviado pelo na
     const handlers={},saved=[],bodies=[];
     const ctx={
         comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,
+        hashAcesso: require('../lib/acesso-cartelas').hashAcesso,
         socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
         process:{env:{BASE_URL:'https://example.test'}},mpClient:{},PRECO_CARTELA_ESPECIAL_ATUAL:'10.00',
         SORTEIO_ESPECIAL_DATAHORA:original,validarIdentificadorEspecial,congelarPrecoPix,
@@ -92,7 +93,7 @@ test('checkout captura identificador antes da API e ignora campo enviado pelo na
     const a=source.indexOf("    socket.on('criarPagamentoEspecial',");
     vm.runInNewContext(source.slice(a,source.indexOf("    socket.on('checarMeuPagamento',",a)),ctx);
     let result;
-    await handlers.criarPagamentoEspecial({nome:'Comprador',telefone:'69999999999',quantidade:2,
+    await handlers.criarPagamentoEspecial({acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
         sorteio_id_especial:'falso'},r=>{result=r;});
     assert.equal(result.success,true);
     assert.equal(saved[0].sorteio_id_especial,original);

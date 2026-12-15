@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const escaparDado = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
     // --- CÓDIGO DO MODAL DE MANUTENÇÃO REMOVIDO ---
 
@@ -19,7 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let socket;
     try { 
-        socket = io(); 
+        socket = window.bingoAcesso.socket(io()); 
         console.log("Conectado ao servidor Socket.IO."); 
     }
     catch (err) { console.error("Erro ao conectar ao Socket.IO:", err); alert("Erro de conexão com o servidor. Recarregue."); }
@@ -515,12 +516,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 let botaoHtml = '';
                 if (venda.tipo_sorteio === 'especial_agendado') {
-                     botaoHtml = `<button class="btn-comprar btn-entrar-jogo btn-destaque" data-venda-id="${venda.id}" data-nome="${venda.nome_jogador}">
+                     botaoHtml = `<button class="btn-comprar btn-entrar-jogo btn-destaque" data-venda-id="${venda.id}" data-nome="${escaparDado(venda.nome_jogador)}">
                            Ver Cartelas (Especial)
                        </button>`;
                 } else {
                     botaoHtml = eProximoSorteio 
-                        ? `<button class="btn-comprar btn-entrar-jogo btn-destaque" data-venda-id="${venda.id}" data-nome="${venda.nome_jogador}">
+                        ? `<button class="btn-comprar btn-entrar-jogo btn-destaque" data-venda-id="${venda.id}" data-nome="${escaparDado(venda.nome_jogador)}">
                                Entrar na Sala de Espera
                            </button>`
                         : `<span class="jogo-encerrado-info">Jogo Encerrado</span>`;
@@ -606,7 +607,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="cartela-encontrada-item" style="border-left: 4px solid var(--color-pix-green);">
                         <div class="cartela-info-wrapper">
                             <span class="sorteio-id">Prêmio: ${premio.premio}${premio.valor_premio != null ? ` — ${formatarBRL(premio.valor_premio)}${premio.quantidade_vencedores > 1 ? ` (dividido entre ${premio.quantidade_vencedores} cartelas)` : ""}` : ""}</span>
-                            <span class="sorteio-qtd">Sorteio #${premio.sorteio_id} (Nome: ${premio.nome})</span>
+                            <span class="sorteio-qtd">Sorteio #${premio.sorteio_id} (Nome: ${escaparDado(premio.nome)})</span>
                             <span class="sorteio-telefone">Telefone: ${premio.telefone || 'Não registrado'}</span>
                             <span class="sorteio-data">Data: ${premio.data_formatada}</span>
                         </div>
@@ -711,3 +712,4 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
 });
+

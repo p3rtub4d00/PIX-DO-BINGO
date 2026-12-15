@@ -12,19 +12,20 @@ function section(start, end) {
 const loadSales = section('        vendasDoSorteio.forEach(venda => {', '        console.log(`${vendasDoSorteio.length}');
 const registration = section("    socket.on('registerPlayer',", "    socket.on('getAdminStatus'");
 const disconnection = section("    socket.on('disconnect',", '// Recupera primeiro').replace(/\}\);\s*$/, '');
-const sale = (id, phone = '69999999999') => ({ _id: id, telefone: phone, nome_jogador: 'Comprador',
+const sale = (id, phone = '69999999999') => ({ acesso_hash: require('../lib/acesso-cartelas').hashAcesso('a'.repeat(64)), _id: id, telefone: phone, nome_jogador: 'Comprador',
     sorteio_id: 500, tipo_sorteio: 'regular',
     cartelas_json: JSON.stringify([{ c_id: 'card-' + id, s_id: 500, data: [[1]] }]) });
 const idA = 'aaaaaaaaaaaaaaaaaaaaaaaa', idB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 function context(sales = [], players = {}) {
     const handlers = {};
     const ctx = {
+        podeAcessarVenda: require('../lib/acesso-cartelas').podeAcessarVenda,
         jogadores: players, vendasDoSorteio: sales, numeroDoSorteio: 500,
         sorteioEspecialEmAndamento: false, SORTEIO_ESPECIAL_DATAHORA: '',
         Venda: { findById: async id => sales.find(v => v._id === id) },
         mongoose: { isValidObjectId: id => /^[a-f0-9]{24}$/.test(id) },
         lerCartelasDaVenda: v => JSON.parse(v.cartelas_json),
-        socket: { id: 'socket-a', connected: true, data: {}, on: (event, handler) => { handlers[event] = handler; }, emit() {} },
+        socket: { id: 'socket-a', connected: true, data: { acessoToken: 'a'.repeat(64) }, on: (event, handler) => { handlers[event] = handler; }, emit() {} },
         io: { emit() {} }, console: { error() {} }, getContagemJogadores: () => ({})
     };
     vm.runInNewContext(registration, ctx);
@@ -80,3 +81,4 @@ test('telefones vazios não agrupam compras e bots permanecem intactos', async (
     assert.equal(Object.keys(h.ctx.jogadores).length, 3);
     assert.equal(h.ctx.jogadores.bot_test, bot);
 });
+

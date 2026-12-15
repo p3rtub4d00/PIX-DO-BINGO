@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let carregamentoHttpFinalizado = false;
     let jogoJaIniciado = false;
 
-    const socket = io();
+    const socket = window.bingoAcesso.socket(io());
 
     function normalizarDadosJogador(meta = {}) {
         if (meta.nome) {
@@ -121,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch(`/api/minhas-cartelas/${encodeURIComponent(vendaId)}?t=${Date.now()}`, {
                 method: 'GET',
                 cache: 'no-store',
-                headers: { 'Accept': 'application/json' },
+                headers: { 'Accept': 'application/json', 'X-Bingo-Acesso': window.bingoAcesso.token() },
                 signal: controller.signal
             });
 

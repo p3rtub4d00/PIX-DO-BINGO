@@ -6,7 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const { jsPDF } = window.jspdf;
 
-    const socket = io();
+    const socket = window.bingoAcesso.socket(io());
 
     // --- Seletores do DOM ---
     const globoContainer = document.getElementById('globo-numeros');
@@ -542,7 +542,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch(`/api/minhas-cartelas/${encodeURIComponent(vendaId)}?t=${Date.now()}`, {
                 cache: 'no-store',
-                headers: { 'Accept': 'application/json' }
+                headers: { 'Accept': 'application/json', 'X-Bingo-Acesso': window.bingoAcesso.token() }
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok || !data.success) throw new Error(data.message || `Erro ${response.status}`);
@@ -565,3 +565,4 @@ document.addEventListener('DOMContentLoaded', () => {
     carregarCartelasJogoViaHttp();
 
 });
+

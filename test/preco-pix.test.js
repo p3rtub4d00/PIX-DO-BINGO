@@ -111,6 +111,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
         const handlers={},saved=[],charged=[];
         const ctx={
             comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,
+            hashAcesso: require('../lib/acesso-cartelas').hashAcesso,
             socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
             process:{env:{BASE_URL:'https://example.test'}},mpClient:{},
             PRECO_CARTELA:'5.00',PRECO_CARTELA_ESPECIAL_ATUAL:'10.00',congelarPrecoPix,
@@ -125,7 +126,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
         };
         vm.runInNewContext(source.slice(a,b),ctx);
         let result;
-        await handlers[evento]({nome:'Comprador',telefone:'69999999999',quantidade:2,
+        await handlers[evento]({acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
             preco_unitario_centavos:1,valor_total_centavos:1},r=>{result=r;});
         assert.equal(result.success,true);
         const unit=evento==='criarPagamento'?500:1000;

@@ -27,6 +27,7 @@ const { realizarRecarga } = require('./lib/realizar-recarga');
 const { lerPagina, paginacaoAdmin } = require('./lib/paginacao-admin');
 const { filtroBuscaVendas } = require('./lib/busca-vendas');
 const { consultarCartelasManuais } = require('./lib/consultar-cartelas-manuais');
+const { hashAcesso, podeAcessarVenda, filtroAcesso, telefoneAcesso, filtroTelefone } = require('./lib/acesso-cartelas');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -79,6 +80,8 @@ const VendaSchema = new mongoose.Schema({
     cartelas_json: String,
     payment_id: String,
     manual_pedido_hash: String,
+    acesso_hash: String,
+    acessos_hashes: [String],
     tipo_sorteio: { type: String, default: 'regular' },
     sorteio_id_especial: String,
     cambista_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Cambista' },
@@ -138,11 +141,16 @@ const PagamentoPendenteSchema = new mongoose.Schema({
     preco_unitario_centavos: Number,
     valor_total_centavos: Number,
     quantidade_compra: Number,
+    acesso_hash: String,
     sorteio_id_especial: String,
     cambista_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Cambista' },
     timestamp: { type: Date, default: Date.now }
 });
 const PagamentoPendente = mongoose.model('PagamentoPendente', PagamentoPendenteSchema);
+const SolicitacaoAcesso = mongoose.model('SolicitacaoAcesso', new mongoose.Schema({
+    telefone: String, token_hash: String, estado: String,
+    expira_em: { type: Date, expires: 0 }, criado_em: { type: Date, default: Date.now }
+}), 'pix_bingo_recuperacoes');
 
 // Planos de publicidade
 const AdPlanSchema = new mongoose.Schema({
@@ -363,6 +371,7 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                                     quantidade_cartelas: compraConfirmada.quantidade,
                                     preco_unitario: compraConfirmada.precoUnitario,
                                     tipo_venda: 'Online',
+                                    acesso_hash: pendente.acesso_hash,
                                     payment_id: paymentId,
                                     cambista_id: cambistaId
                                 };
@@ -493,14 +502,15 @@ function lerCartelasDaVenda(venda) {
 // Evita depender exclusivamente de uma resposta Socket.IO para carregar as cartelas.
 app.get('/api/minhas-cartelas/:vendaId', async (req, res) => {
     try {
+        if (!hashAcesso(req.headers['x-bingo-acesso'])) return res.status(403).json({ success: false, message: 'Recupere o acesso às cartelas neste aparelho.' });
         const { vendaId } = req.params;
         if (!mongoose.isValidObjectId(vendaId)) {
             return res.status(400).json({ success: false, message: 'ID da venda inválido.' });
         }
 
         const venda = await Venda.findById(vendaId).lean();
-        if (!venda) {
-            return res.status(404).json({ success: false, message: 'Compra não encontrada.' });
+        if (!podeAcessarVenda(venda, req.headers['x-bingo-acesso'])) {
+            return res.status(403).json({ success: false, message: 'Compra não autorizada neste aparelho. Solicite recuperação de acesso.' });
         }
 
         const cartelas = lerCartelasDaVenda(venda);
@@ -900,6 +910,33 @@ function checkAdmin(req, res, next) {
 }
 
 app.get('/admin/session', checkAdmin, (req, res) => res.json({ success: true }));
+
+app.post('/api/acesso/solicitar', async (req, res) => {
+    try {
+        const token_hash = hashAcesso(req.body?.acessoToken), telefone = telefoneAcesso(req.body?.telefone);
+        if (!token_hash) return res.status(400).json({ success: false, message: 'Atualize a página para solicitar acesso.' });
+        const id = crypto.createHash('sha256').update(token_hash + ':' + telefone).digest('hex').slice(0, 24);
+        await SolicitacaoAcesso.findByIdAndUpdate(id, { $set: { telefone, token_hash, estado: 'solicitado',
+            expira_em: new Date(Date.now() + 24 * 60 * 60 * 1000) } }, { upsert: true });
+        res.json({ success: true, codigo: id });
+    } catch (error) { res.status(error.status === 400 ? 400 : 503).json({ success: false, message: 'Não foi possível solicitar acesso. Confira o telefone e tente novamente.' }); }
+});
+app.get('/admin/api/acessos', checkAdmin, async (req, res) => {
+    try {
+        const itens = await SolicitacaoAcesso.find({ estado: 'solicitado', expira_em: { $gt: new Date() } }).sort({ criado_em: -1 }).limit(100);
+        res.json({ success: true, solicitacoes: itens.map(x => ({ id: String(x._id), telefone: x.telefone })) });
+    } catch { res.status(503).json({ success: false, message: 'Falha ao consultar solicitações.' }); }
+});
+app.post('/admin/api/acessos/:id/autorizar', checkAdmin, async (req, res) => {
+    try {
+        if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(400).json({ success: false, message: 'Solicitação inválida.' });
+        const item = await SolicitacaoAcesso.findById(req.params.id);
+        if (!item || item.estado !== 'solicitado' || new Date(item.expira_em) <= new Date()) return res.status(404).json({ success: false, message: 'Solicitação ausente ou expirada.' });
+        await Venda.updateMany({ telefone: filtroTelefone(item.telefone) }, { $addToSet: { acessos_hashes: item.token_hash } });
+        await SolicitacaoAcesso.updateOne({ _id: item._id }, { $set: { estado: 'aprovado' } });
+        res.json({ success: true });
+    } catch { res.status(503).json({ success: false, message: 'Falha ao autorizar acesso.' }); }
+});
 
 app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     const configs = await Config.find({});
@@ -1989,6 +2026,8 @@ io.on('connection', async (socket) => {
         }
 
         try {
+            const acessoHash = hashAcesso(dados.acessoToken);
+            if (!acessoHash) return cb({success:false, message:'Atualize a página para proteger o acesso à sua compra.'});
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
             const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA);
             const total = precoSalvo.valor_total_centavos / 100;
@@ -2008,7 +2047,7 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar, ...precoSalvo },
+                { socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar, ...precoSalvo },
                 { upsert: true }
             );
             
@@ -2027,6 +2066,8 @@ io.on('connection', async (socket) => {
 
         try {
             await comProtecaoEspecial(async () => {
+            const acessoHash = hashAcesso(dados.acessoToken);
+            if (!acessoHash) return cb({success:false, message:'Atualize a página para proteger o acesso à sua compra.'});
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
             const especialOriginal = validarIdentificadorEspecial(SORTEIO_ESPECIAL_DATAHORA);
             const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA_ESPECIAL_ATUAL);
@@ -2048,7 +2089,7 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar,
+                { socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar,
                     sorteio_id_especial: especialOriginal, ...precoSalvo },
                 { upsert: true }
             );
@@ -2059,13 +2100,18 @@ io.on('connection', async (socket) => {
     });
     
     socket.on('checarMeuPagamento', async (data) => {
+        if (!hashAcesso(data?.acessoToken)) return;
         const v = await Venda.findOne({ payment_id: data.paymentId });
-        if(v) socket.emit('pagamentoAprovado', { vendaId: v.id, nome: v.nome_jogador, telefone: v.telefone });
+        if(podeAcessarVenda(v, data.acessoToken)) socket.emit('pagamentoAprovado', { vendaId: v.id, nome: v.nome_jogador, telefone: v.telefone });
     });
 
     socket.on('buscarCartelasPorTelefone', async (data, cb) => {
+        try {
+        const privado = filtroAcesso(data?.acessoToken);
+        const telefone = telefoneAcesso(data?.telefone);
         const vendas = await Venda.find({ 
-            telefone: data.telefone,
+            telefone: filtroTelefone(telefone),
+            $and: [privado],
             $or: [
                 { tipo_sorteio: 'especial_agendado' },
                 { tipo_sorteio: 'regular', sorteio_id: { $gte: numeroDoSorteio - 5 } }
@@ -2084,34 +2130,30 @@ io.on('connection', async (socket) => {
         
         const proximo = (estadoJogo==="ESPERANDO" && !sorteioEspecialEmAndamento) ? numeroDoSorteio : numeroDoSorteio+1;
         cb({ success: true, vendas: formatadas, proximoSorteioId: proximo });
+        } catch (error) { cb({ success: false, message: 'Não foi possível consultar suas compras. Recupere o acesso neste aparelho.' }); }
     });
     
     socket.on('checarMeusPremios', async (data, cb) => {
-        const p = await Vencedor.find({ telefone: data.telefone }).sort({ timestamp: -1 });
+        try {
+        const telefone = telefoneAcesso(data?.telefone), privado = filtroAcesso(data?.acessoToken);
+        const vendas = await Venda.find({ telefone: filtroTelefone(telefone), ...privado }).select('cartelas_json');
+        const ids = vendas.flatMap(v => lerCartelasDaVenda(v).map(c => String(c.c_id)));
+        const p = await Vencedor.find({ telefone: filtroTelefone(telefone), cartela_id: { $in: ids } }).sort({ timestamp: -1 });
         const formatados = p.map(x => ({...x.toObject(), data_formatada: formatarDataBR(x.timestamp)}));
         if(formatados.length > 0) cb({ success: true, premios: formatados });
         else cb({ success: false });
+        } catch (error) { cb({ success: false, message: 'Não foi possível consultar seus prêmios. Recupere o acesso neste aparelho.' }); }
     });
     
     socket.on('buscarMinhasCartelas', async (data = {}) => {
         try {
+            if (!hashAcesso(data?.acessoToken)) { socket.emit('cartelasNaoEncontradas'); return; }
             const v = await Venda.findById(data.vendaId);
-            if (!v) {
+            if (!podeAcessarVenda(v, data.acessoToken)) {
                 socket.emit('cartelasNaoEncontradas');
                 return;
             }
 
-            const nomeReq = String(data.nome || '').trim().toLowerCase();
-            const nomeVenda = String(v.nome_jogador || '').trim().toLowerCase();
-            const telReq = String(data.telefone || '').replace(/\D/g, '');
-            const telVenda = String(v.telefone || '').replace(/\D/g, '');
-
-            const nomeConfere = nomeReq && nomeVenda && nomeReq === nomeVenda;
-            const telefoneConfere = telReq && telVenda && telReq === telVenda;
-
-            if (!nomeConfere && !telefoneConfere && (nomeReq || telReq)) {
-                console.warn(`Aviso buscarMinhasCartelas: identificadores não conferem para venda ${data.vendaId}. Retornando cartelas por vendaId para evitar travamento de UI.`);
-            }
 
             const cartelas = lerCartelasDaVenda(v);
             if (cartelas.length === 0) {
@@ -2120,6 +2162,7 @@ io.on('connection', async (socket) => {
             }
 
             socket.data.vendaId = String(v._id);
+            socket.data.acessoToken = data.acessoToken;
 
             socket.emit('cartelasEncontradas', {
                 cartelas,
@@ -2143,7 +2186,7 @@ io.on('connection', async (socket) => {
             }
 
             const venda = await Venda.findById(vendaId);
-            if (!venda) {
+            if (!podeAcessarVenda(venda, p?.acessoToken || socket.data.acessoToken)) {
                 socket.emit('cartelasNaoEncontradas');
                 return;
             }

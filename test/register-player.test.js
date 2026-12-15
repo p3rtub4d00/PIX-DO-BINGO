@@ -12,7 +12,8 @@ function setup({ sale, special = false, lookupError = false, connected = true } 
     let handler;
     const events = [];
     const context = {
-        socket: { id: 'socket-test', connected, data: {}, on: (name, fn) => { handler = fn; },
+        podeAcessarVenda: require('../lib/acesso-cartelas').podeAcessarVenda,
+        socket: { id: 'socket-test', connected, data: { acessoToken: 'a'.repeat(64) }, on: (name, fn) => { handler = fn; },
             emit: (...args) => events.push(args) },
         io: { emit: (...args) => events.push(args) },
         mongoose: { isValidObjectId: id => /^[a-f0-9]{24}$/.test(id) },
@@ -25,7 +26,7 @@ function setup({ sale, special = false, lookupError = false, connected = true } 
     vm.runInNewContext(source.slice(start, end), context);
     return { context, events, register: p => handler(p) };
 }
-const validSale = () => ({ nome_jogador: 'Comprador', telefone: '69999999999',
+const validSale = () => ({ acesso_hash: require('../lib/acesso-cartelas').hashAcesso('a'.repeat(64)), nome_jogador: 'Comprador', telefone: '69999999999',
     tipo_sorteio: 'regular', sorteio_id: 500, cartelas_json: JSON.stringify([card]) });
 test('ignora nome, telefone e cartelas adulterados e usa a venda do banco', async () => {
     const h = setup({ sale: validSale() });
@@ -81,3 +82,4 @@ test('não registra socket desconectado nem altera bots existentes', async () =>
     assert.equal(h.context.jogadores.bot_test, bot);
     assert.equal(Object.keys(h.context.jogadores).length, 1);
 });
+
