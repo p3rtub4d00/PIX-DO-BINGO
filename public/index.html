@@ -10,7 +10,8 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/imagens/pix-bingo-pwa-2026-192.png">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="/style.css?v=layout20261215-sem-globo">
+  <link rel="stylesheet" href="/style.css?v=menu-mobile20261215">
+  <script src="/menu-mobile.js" defer></script>
 </head>
 <body class="home-premium">
 
@@ -21,16 +22,18 @@
       <span class="brand-copy"><b>PIX <em>DO</em></b><strong>BINGO</strong></span>
     </a>
 
-    <nav class="main-nav" aria-label="Navegação principal">
+    <nav class="main-nav" id="home-menu" aria-label="Navegação principal">
       <a href="#inicio" class="active">Início</a>
       <a href="#como-jogar">Como jogar</a>
       <a href="#premio-info">Prêmios</a>
       <a href="#minhas-cartelas">Meus jogos</a>
       <a href="#regras">Ajuda</a>
+      <a href="/revendedor.html" class="mobile-nav-action">Revendedor</a>
     </nav>
 
     <div class="header-actions">
       <a href="/revendedor.html" class="btn-header-secondary"><i class="fa-solid fa-briefcase"></i> Revendedor</a>
+      <button type="button" id="home-menu-toggle" class="home-menu-toggle" aria-controls="home-menu" aria-expanded="false" aria-label="Abrir menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
       <button id="btn-instalar" class="btn-header-primary" type="button" style="display:none;"><i class="fa-solid fa-download"></i> Instalar</button>
     </div>
   </div>

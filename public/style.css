@@ -517,7 +517,17 @@ body.home-premium{font-family:'Inter',sans-serif;background:#f5f7f9;color:#13223
 .home-premium .btn-entrar-jogo{background:var(--pb-green);color:#06281a;border-radius:8px}
 
 @media(max-width:900px){
-  .main-nav{display:none}
+  .site-header-inner{flex-wrap:wrap;gap:10px}
+  .main-nav{display:flex;flex-wrap:wrap;order:3;width:100%;margin:0;padding:8px 0;gap:4px}
+  .home-premium .main-nav a{padding:12px 14px}
+  .home-premium .main-nav{gap:4px}
+  .main-nav .mobile-nav-action{display:block}
+  .home-menu-ready .home-menu-toggle{display:inline-flex}
+  .home-menu-ready .main-nav{display:none;position:absolute;top:calc(100% + 8px);left:12px;right:12px;width:auto;max-height:calc(100dvh - 90px);overflow:auto;margin:0;padding:8px;background:#0b2033;border:1px solid #26455f;border-radius:12px;box-shadow:0 16px 36px #0005}
+  .home-menu-ready.home-menu-open .main-nav{display:flex;flex-direction:column}
+  .home-menu-ready .main-nav a{border-radius:8px}
+  .home-menu-ready .main-nav a:hover,.home-menu-ready .main-nav a:focus-visible{background:#17384c}
+  .home-menu-ready .main-nav a.active:after{display:none}
   .site-header-inner{min-height:68px;padding:0 15px}
   .header-actions{margin-left:auto}
   .btn-header-secondary{display:none}
@@ -806,3 +816,10 @@ body.home-premium{font-family:'Inter',sans-serif;background:#f5f7f9;color:#13223
   .home-premium .reference-packages{grid-template-columns:1fr}
   .home-premium .reference-packages .package-card.featured{order:0}
 }
+
+/* Controle do menu da página inicial; independente do painel administrativo. */
+.home-menu-toggle{display:none;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 10px;border:1px solid #355265;border-radius:9px;background:#0b2033;color:#fff;font:700 .75rem Inter,system-ui,sans-serif;cursor:pointer}
+.home-menu-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mobile-nav-action{display:none}
+.home-menu-toggle:focus-visible{outline:2px solid #25d97f;outline-offset:3px}
+@media(max-width:900px){.home-menu-ready .home-menu-toggle{display:inline-flex}.home-premium .site-header-inner{gap:10px}.home-premium .main-nav{gap:4px}.home-premium .main-nav a{padding:12px 14px}}

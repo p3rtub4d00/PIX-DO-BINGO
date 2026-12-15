@@ -1,8 +1,8 @@
-const CACHE_NAME = 'pix-do-bingo-public-v30';
+const CACHE_NAME = 'pix-do-bingo-public-v31';
 const urlsToCache = [
   '/', '/index.html', '/espera.html', '/jogo.html', '/dashboard.html',
   '/style.css', '/jogo.css', '/dashboard.css',
-  '/acesso-cliente.js', '/script.js', '/espera.js', '/jogo.js', '/dashboard.js',
+  '/menu-mobile.js', '/acesso-cliente.js', '/script.js', '/espera.js', '/jogo.js', '/dashboard.js',
   '/anuncie.html', '/anuncie.css', '/anuncie.js', '/manifest.json',
   '/imagens/pix-bingo-pwa-2026-192.png', '/imagens/pix-bingo-pwa-2026-512.png'
 ];
