@@ -14,6 +14,7 @@ const { realizarVendaCambista } = require('./lib/venda-cambista');
 const { coletarVencedores, dividirPremio } = require('./lib/empates');
 const { intervaloDiaPortoVelho } = require('./lib/periodo-financeiro');
 const { congelarPrecoPix, conferirValorPagoPix } = require('./lib/preco-pix');
+const { validarIdentificadorEspecial, identificarEspecialPago } = require('./lib/especial-pix');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -124,6 +125,7 @@ const PagamentoPendenteSchema = new mongoose.Schema({
     preco_unitario_centavos: Number,
     valor_total_centavos: Number,
     quantidade_compra: Number,
+    sorteio_id_especial: String,
     cambista_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Cambista' },
     timestamp: { type: Date, default: Date.now }
 });
@@ -344,11 +346,12 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                                 };
 
                                 if (dadosCompra.tipo_compra === 'especial') {
+                                    const especialOriginal = identificarEspecialPago(pendente, pag);
                                     vendaData.tipo_sorteio = 'especial_agendado';
-                                    vendaData.sorteio_id_especial = SORTEIO_ESPECIAL_DATAHORA;
+                                    vendaData.sorteio_id_especial = especialOriginal;
                                     vendaData.sorteio_id = 0;
                                     
-                                    for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
+                                    for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(especialOriginal));
                                 } else {
                                     let sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
                                     vendaData.tipo_sorteio = 'regular';
@@ -1941,6 +1944,7 @@ io.on('connection', async (socket) => {
 
         try {
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
+            const especialOriginal = validarIdentificadorEspecial(SORTEIO_ESPECIAL_DATAHORA);
             const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA_ESPECIAL_ATUAL);
             const total = precoSalvo.valor_total_centavos / 100;
             
@@ -1948,6 +1952,7 @@ io.on('connection', async (socket) => {
             const body = {
                 transaction_amount: total,
                 description: `Compra Especial ${quantidade} cartelas`,
+                metadata: { tipo_compra: 'especial', sorteio_id_especial: especialOriginal },
                 payment_method_id: 'pix',
                 notification_url: `${process.env.BASE_URL}/webhook-mercadopago`,
                 payer: { email: `jogador_${telefone}@bingo.com`, first_name: nome }
@@ -1959,7 +1964,8 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar, ...precoSalvo },
+                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar,
+                    sorteio_id_especial: especialOriginal, ...precoSalvo },
                 { upsert: true }
             );
             

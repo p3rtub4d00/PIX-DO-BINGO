@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { congelarPrecoPix, conferirValorPagoPix } = require('../lib/preco-pix');
 const { confirmarVendaPix } = require('../lib/confirmar-venda-pix');
+const { validarIdentificadorEspecial, identificarEspecialPago } = require('../lib/especial-pix');
 const source = fs.readFileSync(path.join(__dirname,'..','server.js'),'utf8');
 function pending(quantidade=3,preco=5) {
     return { _id:'pending',payment_id:'123',dados_compra_json:JSON.stringify({
@@ -59,7 +60,7 @@ function webhook(p,paid=payment()) {
         Comissao:{findOne:async q=>[...commissions.values()].find(d=>match(d,q))||null,
             updateOne:async(q,u)=>commissions.set(q._id,u.$setOnInsert)},
         Advertisement:{findOne:async()=>null},
-        confirmarVendaPix,conferirValorPagoPix,
+        confirmarVendaPix,conferirValorPagoPix,identificarEspecialPago,
         PRECO_CARTELA:'999.00',PRECO_CARTELA_ESPECIAL_ATUAL:'999.00',
         SORTEIO_ESPECIAL_DATAHORA:'special',estadoJogo:'ESPERANDO',numeroDoSorteio:500,
         gerarDadosCartela:sid=>({s_id:sid,c_id:String(++cards)}),
@@ -85,7 +86,7 @@ test('webhook regular registra preço congelado mesmo após configuração mudar
     await h.run();assert.equal(h.sales.size,1);
 });
 test('webhook especial também preserva preço e total do Pix original',async()=>{
-    const p=pending(2,10);
+    const p=pending(2,10); p.sorteio_id_especial='special';
     const dados=JSON.parse(p.dados_compra_json);dados.tipo_compra='especial';p.dados_compra_json=JSON.stringify(dados);
     const h=webhook(p,payment(20));await h.run();
     const sale=[...h.sales.values()][0];
@@ -112,6 +113,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
             socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
             process:{env:{BASE_URL:'https://example.test'}},mpClient:{},
             PRECO_CARTELA:'5.00',PRECO_CARTELA_ESPECIAL_ATUAL:'10.00',congelarPrecoPix,
+            SORTEIO_ESPECIAL_DATAHORA:'special',validarIdentificadorEspecial,
             Payment:class { async create({body}) {
                 charged.push(body.transaction_amount);
                 ctx.PRECO_CARTELA='999.00';ctx.PRECO_CARTELA_ESPECIAL_ATUAL='999.00';
