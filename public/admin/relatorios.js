@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (btnLimparBusca) btnLimparBusca.disabled = true;
         paginador.setCarregando(true);
         // Limpa a tabela antes de carregar
-        tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>`;
+        tabelaCorpo.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>`;
 
         try {
             const response = await fetch('/admin/api/vendas?periodo=' + (filtroAntigas?.checked ? '30dias' : 'todas') + '&pagina=' + paginador.pagina + '&busca=' + encodeURIComponent(buscaAtiva), {
@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tabelaCorpo.innerHTML = '';
             const linha = document.createElement('tr');
             const celula = document.createElement('td');
-            celula.colSpan = 7;
+            celula.colSpan = 8;
             celula.textContent = 'Erro ao carregar relatório: ' + error.message;
             linha.appendChild(celula); tabelaCorpo.appendChild(linha);
             totalArrecadadoEl.textContent = '--'; totalCartelasEl.textContent = '--';
@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function preencherTabela(vendas) {
         tabelaCorpo.innerHTML = ''; // Limpa "Carregando..."
         if (!vendas || vendas.length === 0) {
-            tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Nenhuma venda encontrada no período selecionado.</td></tr>`;
+            tabelaCorpo.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 20px;">Nenhuma venda encontrada no período selecionado.</td></tr>`;
             return;
         }
         
@@ -111,6 +111,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td class="col-valor">${formatarBRL(venda.valor_total)}</td>
                 <td class="col-tipo"><span class="${tipoClasse}">${venda.tipo_venda}</span></td>
             `;
+            const acao = document.createElement('td');
+            if (venda.tipo_venda === 'Manual' && (venda._id || venda.id)) {
+                const link = document.createElement('a');
+                link.textContent = 'Reimprimir';
+                link.href = '/admin/reimprimir.html?venda=' + encodeURIComponent(String(venda._id || venda.id));
+                link.target = '_blank'; link.rel = 'noopener';
+                acao.appendChild(link);
+            } else { acao.textContent = '—'; }
+            linha.appendChild(acao);
             tabelaCorpo.appendChild(linha);
         });
     }

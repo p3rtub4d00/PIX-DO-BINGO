@@ -26,6 +26,7 @@ const { confirmarComissaoPaga } = require('./lib/confirmar-comissao-paga');
 const { realizarRecarga } = require('./lib/realizar-recarga');
 const { lerPagina, paginacaoAdmin } = require('./lib/paginacao-admin');
 const { filtroBuscaVendas } = require('./lib/busca-vendas');
+const { consultarCartelasManuais } = require('./lib/consultar-cartelas-manuais');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -996,6 +997,17 @@ app.get('/admin/api/vendas', checkAdmin, async (req, res) => {
     } catch (error) {
         res.status(error.status === 400 ? 400 : 503).json({ success: false,
             message: error.status === 400 ? error.message : 'Não foi possível carregar as vendas. Tente novamente.' });
+    }
+});
+
+app.get('/admin/api/vendas/:id/cartelas', checkAdmin, async (req, res) => {
+    try {
+        res.json(await consultarCartelasManuais({ Venda, id: req.params.id }));
+    } catch (error) {
+        const status = [400, 404, 409].includes(error.status) ? error.status : 503;
+        if (status === 503) console.error('Falha ao consultar cartelas para reimpressão:', error.message);
+        res.status(status).json({ success: false, message: status === 503
+            ? 'Não foi possível carregar as cartelas. Tente novamente.' : error.message });
     }
 });
 

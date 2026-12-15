@@ -1,0 +1,13 @@
+.reimpressao-page { max-width:1100px; margin:0 auto; padding:24px 16px; }
+.reimpressao-page h1 { font-size:1.5rem; }
+.reimpressao-acoes { display:flex; flex-wrap:wrap; gap:16px; align-items:center; }
+.reimpressao-acoes button { width:auto; }
+#reimpressao-info { overflow-wrap:anywhere; }
+.mini-cartela { max-width:100%; box-sizing:border-box; }
+.mini-cartela-header span { overflow-wrap:anywhere; }
+@media print {
+    .reimpressao-page { padding:0; }
+    .reimpressao-page > h1, #reimpressao-info, #reimpressao-status, .reimpressao-acoes { display:none!important; }
+    .mini-cartela { break-inside:avoid; }
+    body { background:white!important; }
+}

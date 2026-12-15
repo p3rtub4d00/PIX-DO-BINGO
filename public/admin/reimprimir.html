@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reimprimir cartelas - PIX DO BINGO</title>
+    <link rel="stylesheet" href="/admin/admin.css?v=20261215">
+    <link rel="stylesheet" href="/admin/reimprimir.css">
+    <script src="/admin/reimprimir.js" defer></script>
+</head>
+<body>
+    <main class="reimpressao-page">
+        <h1>Reimprimir cartelas</h1>
+        <p id="reimpressao-info">Cópias das cartelas originais. A reimpressão não gera outra venda.</p>
+        <div class="reimpressao-acoes">
+            <a href="/admin/relatorios.html">Voltar às vendas</a>
+            <a href="/admin/login.html" id="reimpressao-login" hidden>Entrar no painel</a>
+            <button type="button" id="reimprimir-agora" class="btn-comprar" disabled>Imprimir cartelas</button>
+        </div>
+        <p id="reimpressao-status" role="status">Carregando cartelas salvas...</p>
+        <div id="cartelas-preview-container" aria-label="Cartelas originais da venda"></div>
+    </main>
+</body>
+</html>
