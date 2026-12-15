@@ -121,6 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (formGerarCartelas && nomeInput && telefoneInput && quantidadeInput && btnGerar && previewContainer && avisoImpressao && btnImprimir) {
         formGerarCartelas.addEventListener('submit', async (event) => {
             event.preventDefault();
+            if (btnGerar.disabled) return;
             const nome = nomeInput.value.trim();
             const telefone = telefoneInput.value.trim();
             const quantidade = parseInt(quantidadeInput.value);
@@ -131,8 +132,9 @@ document.addEventListener('DOMContentLoaded', () => {
             previewContainer.innerHTML = ''; avisoImpressao.textContent = 'Gerando cartelas...';
             avisoImpressao.style.display = 'block'; btnImprimir.style.display = 'none';
             try {
+                const pedidoId = obterPedidoManual({ nome, telefone, quantidade });
                 const response = await fetch('/admin/gerar-cartelas', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': pedidoId },
                     body: JSON.stringify({ nome, telefone, quantidade }),
                 });
                 if (!response.ok) {
@@ -146,6 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 const cartelas = await response.json();
                 if (cartelas && cartelas.length > 0) {
+                    sessionStorage.removeItem(pedidoStorageKey); pedidoPendente = null;
                     cartelas.forEach(cartelaObj => {
                         previewContainer.appendChild(criarVisualCartela(cartelaObj, nome));
                     });
