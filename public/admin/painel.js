@@ -179,11 +179,16 @@ document.addEventListener('DOMContentLoaded', () => {
         
         // 1. Cabeçalho
         const header = document.createElement('div'); header.classList.add('mini-cartela-header');
-        header.innerHTML = `
-            <span class="nome-jogador">${nomeJogador || ''}</span>
-            <span>Sorteio: #${cartelaObj?.s_id || '?'}</span>
-            <span>ID: ${cartelaObj?.c_id || '?'}</span>
-        `;
+        const nomeEl = document.createElement('span');
+        nomeEl.classList.add('nome-jogador');
+        nomeEl.textContent = nomeJogador || '';
+        const sorteioEl = document.createElement('span');
+        sorteioEl.textContent = `Sorteio: #${cartelaObj?.s_id || '?'}`;
+        const idEl = document.createElement('span');
+        idEl.textContent = `ID: ${cartelaObj?.c_id || '?'}`;
+        header.appendChild(nomeEl);
+        header.appendChild(sorteioEl);
+        header.appendChild(idEl);
         divCartela.appendChild(header);
         
         // 2. Grid de Números
