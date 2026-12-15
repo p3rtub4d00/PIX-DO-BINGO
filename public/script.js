@@ -103,9 +103,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const rotulo = document.getElementById('rotulo-rodada-premios');
         if (rotulo) rotulo.textContent = `Prêmios do sorteio #${data.rodada_oferta || '—'} (cartelas à venda)`;
         const aviso = document.getElementById('oferta-compra-regular');
-        if (aviso) aviso.textContent = `Linha: ${ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaRegular.cheia)}. ${ofertaRegular.reservada ? 'Linha exclusiva para jogadores reais nesta rodada.' : 'Jogadores reais e bots identificados disputam a linha.'} Vale horizontal, vertical ou uma das duas diagonais. Ao atingir a meta de vendas, a próxima rodada regular aberta para vendas reserva a linha aos reais. Sem compradores, a reserva passa adiante. Pix confirmado após o início pode aguardar outra rodada com os mesmos prêmios e regra de linha. Consulte em Minhas compras.`;
+        if (aviso) aviso.textContent = 'Você ganha com uma linha horizontal, vertical ou diagonal ou com a cartela cheia.';
         const avisoCheckout = document.getElementById('oferta-checkout-regular');
-        if (avisoCheckout && !currentPaymentId) avisoCheckout.textContent = aviso?.textContent || '';
+        if (avisoCheckout && !currentPaymentId) {
+            avisoCheckout.textContent = `Linha: ${ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaRegular.cheia)}. ${ofertaRegular.reservada ? 'Linha exclusiva para jogadores reais nesta rodada.' : 'Jogadores reais e bots identificados disputam a linha.'} Ao atingir a meta de vendas, a próxima rodada regular aberta para vendas reserva a linha aos reais. Sem compradores, a reserva passa adiante. Pix confirmado após o início pode aguardar outra rodada com os mesmos prêmios e regra de linha. Consulte em Minhas compras.`;
+        }
         if(indexPremioCheiaEl) indexPremioCheiaEl.textContent = formatarBRL(data.premio_cheia);
 
         const novoPreco = parseFloat(data.preco_cartela);
