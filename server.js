@@ -12,6 +12,7 @@ const MongoStore = require('connect-mongo');
 const { confirmarVendaPix } = require('./lib/confirmar-venda-pix');
 const { realizarVendaCambista } = require('./lib/venda-cambista');
 const { coletarVencedores, dividirPremio } = require('./lib/empates');
+const { intervaloDiaPortoVelho } = require('./lib/periodo-financeiro');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -1491,13 +1492,10 @@ async function getAdminStatusData() {
             };
         }
 
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date();
-        endOfDay.setHours(23, 59, 59, 999);
+        const { inicio, fimExclusivo } = intervaloDiaPortoVelho();
 
         const receitaRes = await Venda.aggregate([
-            { $match: { timestamp: { $gte: startOfDay, $lte: endOfDay } } },
+            { $match: { timestamp: { $gte: inicio, $lt: fimExclusivo } } },
             { $group: { _id: null, total: { $sum: "$valor_total" } } }
         ]);
 
