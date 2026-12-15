@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { validarVendaManual } = require('../lib/validar-venda-manual');
+const { registrarVendaManual } = require('../lib/venda-manual-idempotente');
 
 function fixture(options = {}) {
     const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
@@ -12,10 +13,11 @@ function fixture(options = {}) {
     let handler, generated = 0, saved = [], emissions = 0;
     const jogadores = {};
     const scope = { app: { post(route, auth, callback) { handler = callback; } }, checkAdmin() {},
-        validarVendaManual, PRECO_CARTELA: '0.10', sorteioEspecialEmAndamento: false,
+        validarVendaManual, registrarVendaManual, PRECO_CARTELA: '0.10', sorteioEspecialEmAndamento: false,
         estadoJogo: 'ESPERANDO', numeroDoSorteio: 40,
         gerarDadosCartela(id) { generated++; return { s_id: id, c_id: generated }; },
-        Venda: { async create(data) { saved.push(data); return { _id: 'local-test' }; } },
+        Venda: { async findById(id) { return saved.find(v => v._id === id); },
+            async create(data) { saved.push(data); return data; } },
         gerarIdUnico() { return 'teste'; }, jogadores,
         io: { emit() { emissions++; } }, getContagemJogadores() { return 1; }, ...options };
     vm.runInNewContext(source.slice(start, end), scope);
@@ -23,7 +25,7 @@ function fixture(options = {}) {
         async request(body) {
             const response = { code: 200, status(code) { this.code = code; return this; },
                 json(data) { this.data = data; return this; } };
-            await handler({ body }, response); return response;
+            await handler({ body, session: { usuario: 'teste' }, headers: { 'idempotency-key': 'pedido-manual-teste-123456' } }, response); return response;
         } };
 }
 
@@ -74,4 +76,12 @@ test('sorteio especial continua bloqueando geração manual', async () => {
     const h = fixture({ sorteioEspecialEmAndamento: true });
     assert.equal((await h.request({ quantidade: 1, nome: 'Teste' })).code, 400);
     assert.equal(h.generated, 0); assert.equal(h.saved.length, 0);
+});
+
+test('repetição da requisição não duplica jogadores nem emite nova contagem', async () => {
+    const h = fixture(); const body = { quantidade: 2, nome: 'Teste' };
+    const first = await h.request(body); const again = await h.request(body);
+    assert.equal(again.code, 200); assert.equal(JSON.stringify(again.data), JSON.stringify(first.data));
+    assert.equal(h.saved.length, 1); assert.equal(h.generated, 2);
+    assert.equal(Object.keys(h.jogadores).length, 1); assert.equal(h.emissions, 1);
 });

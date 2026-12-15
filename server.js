@@ -18,6 +18,7 @@ const { validarIdentificadorEspecial, identificarEspecialPago } = require('./lib
 const { sairAdmin } = require('./lib/logout-admin');
 const { iniciarSessaoAdmin } = require('./lib/login-admin');
 const { validarVendaManual } = require('./lib/validar-venda-manual');
+const { registrarVendaManual } = require('./lib/venda-manual-idempotente');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -69,6 +70,7 @@ const VendaSchema = new mongoose.Schema({
     tipo_venda: { type: String, required: true },
     cartelas_json: String,
     payment_id: String,
+    manual_pedido_hash: String,
     tipo_sorteio: { type: String, default: 'regular' },
     sorteio_id_especial: String,
     cambista_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Cambista' },
@@ -920,36 +922,36 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
 });
 
 app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
-    if (sorteioEspecialEmAndamento) return res.status(400).json({ success: false, message: 'Sorteio Especial em andamento' });
-    
-    let dados;
     try {
-        dados = validarVendaManual(req.body, PRECO_CARTELA);
+        const dados = validarVendaManual(req.body, PRECO_CARTELA);
+        const venda = await registrarVendaManual({
+            Venda, usuario: req.session.usuario, pedidoId: req.headers['idempotency-key'], dados,
+            criarDados: () => {
+                if (sorteioEspecialEmAndamento) {
+                    const error = new Error('Sorteio Especial em andamento'); error.status = 400; throw error;
+                }
+                const sorteioAlvo = estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1;
+                const cartelas = Array.from({ length: dados.quantidade }, () => gerarDadosCartela(sorteioAlvo));
+                return { sorteio_id: sorteioAlvo, nome_jogador: dados.nome, telefone: dados.telefone,
+                    quantidade_cartelas: dados.quantidade, valor_total: dados.valorTotal,
+                    tipo_venda: 'Manual', tipo_sorteio: 'regular', cartelas_json: JSON.stringify(cartelas) };
+            }
+        });
+        const cartelas = JSON.parse(venda.cartelas_json);
+        const manualPlayerId = `db_${venda._id}`;
+        const sorteioAlvoAtual = estadoJogo === 'ESPERANDO' ? numeroDoSorteio : numeroDoSorteio + 1;
+        if (!sorteioEspecialEmAndamento && venda.sorteio_id === sorteioAlvoAtual && !jogadores[manualPlayerId]) {
+            jogadores[manualPlayerId] = { vendaId: String(venda._id), nome: venda.nome_jogador,
+                telefone: venda.telefone, isManual: true, cartelas };
+            io.emit('contagemJogadores', getContagemJogadores());
+        }
+        return res.json(cartelas);
     } catch (error) {
-        return res.status(error.status || 400).json({ success: false, message: error.message });
+        if (![400, 409, 503].includes(error.status)) console.error('Erro ao gerar cartelas manuais:', error.message);
+        return res.status([400, 409, 503].includes(error.status) ? error.status : 503).json({
+            success: false, message: error.status ? error.message : 'Não foi possível confirmar a venda. Tente novamente com os mesmos dados.'
+        });
     }
-    const { quantidade, nome, telefone, valorTotal } = dados;
-    const sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
-    
-    const cartelas = [];
-    for(let i=0; i<quantidade; i++) cartelas.push(gerarDadosCartela(sorteioAlvo));
-    
-    const venda = await Venda.create({
-        sorteio_id: sorteioAlvo,
-        nome_jogador: nome,
-        telefone: telefone,
-        quantidade_cartelas: quantidade,
-        valor_total: valorTotal,
-        tipo_venda: 'Manual',
-        cartelas_json: JSON.stringify(cartelas),
-        tipo_sorteio: 'regular'
-    });
-
-    const manualPlayerId = `manual_${gerarIdUnico()}`;
-    jogadores[manualPlayerId] = { vendaId: String(venda._id), nome, telefone, isManual: true, cartelas };
-    io.emit('contagemJogadores', getContagemJogadores());
-    
-    res.json(cartelas);
 });
 
 app.get('/admin/api/vendas', checkAdmin, async (req, res) => {

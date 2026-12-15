@@ -96,6 +96,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const avisoImpressao = document.getElementById('aviso-impressao');
     const btnImprimir = document.getElementById('btn-imprimir');
 
+    const pedidoStorageKey = 'pix-bingo-venda-manual-pendente-v1';
+    let pedidoPendente = null;
+    try {
+        pedidoPendente = JSON.parse(sessionStorage.getItem(pedidoStorageKey) || 'null');
+        if (pedidoPendente && nomeInput && telefoneInput && quantidadeInput) {
+            nomeInput.value = pedidoPendente.dados.nome;
+            telefoneInput.value = pedidoPendente.dados.telefone;
+            quantidadeInput.value = pedidoPendente.dados.quantidade;
+        }
+    } catch (error) { pedidoPendente = null; }
+    function obterPedidoManual(dados) {
+        if (pedidoPendente && JSON.stringify(pedidoPendente.dados) !== JSON.stringify(dados)) {
+            throw new Error('Há uma venda sem confirmação. Tente novamente com os dados anteriores antes de iniciar outra venda.');
+        }
+        if (!pedidoPendente) {
+            pedidoPendente = { id: crypto.randomUUID(), dados };
+        }
+        // Se não for possível guardar o pedido, não envia uma venda que não possa ser recuperada.
+        sessionStorage.setItem(pedidoStorageKey, JSON.stringify(pedidoPendente));
+        return pedidoPendente.id;
+    }
+
     if (formGerarCartelas && nomeInput && telefoneInput && quantidadeInput && btnGerar && previewContainer && avisoImpressao && btnImprimir) {
         formGerarCartelas.addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -116,6 +138,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!response.ok) {
                     let errorMsg = `Erro ${response.status}`;
                     try { const errorData = await response.json(); errorMsg = errorData.message || errorMsg; } catch(e){}
+                    if (response.status === 400) {
+                        sessionStorage.removeItem(pedidoStorageKey); pedidoPendente = null;
+                    }
                     if(response.status === 403) { alert("Sua sessão expirou. Faça login novamente."); window.location.href = '/admin/login.html'; return; }
                     throw new Error(errorMsg);
                 }
@@ -312,3 +337,4 @@ document.addEventListener('DOMContentLoaded', () => {
 
     carregarConfiguracoesAtuais(); // Carrega tudo ao iniciar
 });
+
