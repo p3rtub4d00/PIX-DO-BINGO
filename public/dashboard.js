@@ -178,13 +178,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const vencedor = data.vencedor || {};
         const linha = data.vencedorLinha || {};
+        const empatados = Array.isArray(data.vencedores) ? data.vencedores : [];
+        const linhas = Array.isArray(data.vencedoresLinha) ? data.vencedoresLinha : [];
 
-        if (finaleWinnerName) finaleWinnerName.textContent = vencedor.nome || 'Ganhador';
+        if (finaleWinnerName) finaleWinnerName.textContent = empatados.length > 1
+            ? empatados.map(v => `${v.nome} (${v.cartelaId}): ${formatarBRL(v.valor)}`).join(' • ')
+            : vencedor.nome || 'Ganhador';
         if (finalePrizeValue) finalePrizeValue.textContent = formatarBRL(vencedor.valor);
         if (finaleRoundId) finaleRoundId.textContent = `#${data.sorteioId ?? '---'}`;
         if (finaleCardId) finaleCardId.textContent = vencedor.cartelaId || '---';
         if (finaleParticipants) finaleParticipants.textContent = String(data.participantes ?? '--');
-        if (finaleLineWinner) finaleLineWinner.textContent = linha.nome || 'Não informado';
+        if (finaleLineWinner) finaleLineWinner.textContent = linhas.length > 1
+            ? linhas.map(v => `${v.nome}: ${formatarBRL(v.valor)}`).join(' • ')
+            : linha.nome || 'Não informado';
         if (finaleLineValue) finaleLineValue.textContent = formatarBRL(linha.valor);
         if (finaleFinishedAt) {
             const d = data.encerradoEm ? new Date(data.encerradoEm) : new Date();
@@ -219,7 +225,9 @@ document.addEventListener('DOMContentLoaded', () => {
         timerResultadoFinal = setInterval(atualizarContador, 250);
 
         if (anunciar && typeof falar === 'function') {
-            falar(`Bingo encerrado! Parabéns ${vencedor.nome || 'ao ganhador'}. Você ganhou a cartela cheia no valor de ${formatarBRL(vencedor.valor)}.`);
+            falar(empatados.length > 1
+                ? `Bingo encerrado! Prêmio de ${formatarBRL(vencedor.valor)} dividido entre ${empatados.length} cartelas vencedoras.`
+                : `Bingo encerrado! Parabéns ${vencedor.nome || 'ao ganhador'}. Prêmio de ${formatarBRL(vencedor.valor)}.`);
         }
     }
 
@@ -362,14 +370,14 @@ document.addEventListener('DOMContentLoaded', () => {
             ? lista.filter(v => v?.sorteioId == null || String(v.sorteioId) === rodada)
             : lista;
 
-        const linha = candidatos.find(v => String(v?.premio || '').toLowerCase().includes('linha'));
-        const cheia = candidatos.find(v => {
+        const linhas = candidatos.filter(v => String(v?.premio || '').toLowerCase().includes('linha'));
+        const cheias = candidatos.filter(v => {
             const premio = String(v?.premio || '').toLowerCase();
             return premio.includes('cheia') || premio.includes('bingo');
         });
 
-        if (vencedorLinhaEl) vencedorLinhaEl.textContent = linha?.nome || 'Aguardando...';
-        if (vencedorCheiaEl) vencedorCheiaEl.textContent = cheia?.nome || 'Aguardando...';
+        if (vencedorLinhaEl) vencedorLinhaEl.textContent = linhas.map(v => v.nome).join(', ') || 'Aguardando...';
+        if (vencedorCheiaEl) vencedorCheiaEl.textContent = cheias.map(v => v.nome).join(', ') || 'Aguardando...';
     }
 
     function atualizarListaVencedores(vencedores, anunciar = false) {
@@ -791,13 +799,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     socket.on('contagemJogadores', (d) => { if(jogadoresTotalEl) jogadoresTotalEl.textContent = d.total; });
-    socket.on('atualizarVencedores', (vencedores) => {
+    socket.on('atualizarVencedores', (vencedores, resultado) => {
         atualizarListaVencedores(vencedores, false);
         atualizarListaVencedoresEspera(vencedores);
         atualizarVencedoresCarousel(vencedores);
 
         if (!Array.isArray(vencedores) || vencedores.length === 0) return;
-        const v = vencedores[0];
+        const v = resultado?.vencedores?.length ? {
+            nome: resultado.vencedores.map(v => `${v.nome}: ${formatarBRL(v.valor)}`).join(', '),
+            premio: resultado.premio
+        } : vencedores[0];
         const textoPremio = (v.premio || '').includes('Linha') ? 'Linha' : 'Bingo';
         falar(`Vencedor da ${textoPremio}: ${v.nome}`);
         mostrarAnuncioVencedor(v.nome, v.premio || 'Cartela Cheia');

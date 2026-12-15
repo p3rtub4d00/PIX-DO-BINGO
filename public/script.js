@@ -605,7 +605,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 htmlInterno += `
                     <div class="cartela-encontrada-item" style="border-left: 4px solid var(--color-pix-green);">
                         <div class="cartela-info-wrapper">
-                            <span class="sorteio-id">Prêmio: ${premio.premio}</span>
+                            <span class="sorteio-id">Prêmio: ${premio.premio}${premio.valor_premio != null ? ` — ${formatarBRL(premio.valor_premio)}${premio.quantidade_vencedores > 1 ? ` (dividido entre ${premio.quantidade_vencedores} cartelas)` : ""}` : ""}</span>
                             <span class="sorteio-qtd">Sorteio #${premio.sorteio_id} (Nome: ${premio.nome})</span>
                             <span class="sorteio-telefone">Telefone: ${premio.telefone || 'Não registrado'}</span>
                             <span class="sorteio-data">Data: ${premio.data_formatada}</span>

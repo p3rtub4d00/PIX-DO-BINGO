@@ -235,19 +235,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function preencherComprovante(data, indiceCartela, tipoPremio) {
-        const elementoCartelaOriginal = cartelasGeradas[indiceCartela];
-        if (!elementoCartelaOriginal) return;
-        
+        const premiadas = data.cartelasPremiadas || [{
+            cartelaGanhadora: data.cartelaGanhadora, indiceCartela, valor: Number(data.premioValor)
+        }];
         cartelaVencedoraDisplay.innerHTML = '';
-        const cartelaClonada = elementoCartelaOriginal.cloneNode(true);
-        cartelaClonada.style.display = 'grid'; 
-        cartelaVencedoraDisplay.appendChild(cartelaClonada);
-
+        for (const item of premiadas) {
+            const original = cartelasGeradas[item.indiceCartela];
+            if (!original) continue;
+            const cartelaClonada = original.cloneNode(true);
+            cartelaClonada.style.display = 'grid';
+            cartelaVencedoraDisplay.appendChild(cartelaClonada);
+        }
         comprovanteSorteioId.textContent = `Sorteio: #${data.cartelaGanhadora.s_id}`;
-        comprovanteCartelaId.textContent = `Cartela: ${data.cartelaGanhadora.c_id}`;
-        
-        comprovanteNome.textContent = `Nome: ${nomeJogador}`; 
-        comprovantePremio.textContent = `Prêmio: R$ ${data.premioValor} (${tipoPremio})`;
+        comprovanteCartelaId.textContent = premiadas.map(item =>
+            `${item.cartelaGanhadora.c_id}: ${Number(item.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join(' | ');
+        comprovanteNome.textContent = `Nome: ${nomeJogador}`;
+        comprovantePremio.textContent = `Total recebido: ${Number(data.premioValor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} (${tipoPremio})` +
+            (data.quantidadeVencedores > 1 ? ` — prêmio dividido entre ${data.quantidadeVencedores} cartelas.` : '');
         comprovanteData.textContent = `Data: ${new Date().toLocaleString('pt-BR')}`;
         
         const detalhesContainers = document.querySelectorAll('.comprovante-detalhes');
@@ -384,7 +388,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resetarModal();
         
         resultadoTitulo.textContent = "PARABÉNS!";
-        resultadoMensagem.textContent = "Você completou uma linha e ganhou o primeiro prêmio! O jogo continua valendo Cartela Cheia.";
+        resultadoMensagem.textContent = `Você ganhou na linha! ${data.quantidadeVencedores > 1 ? "O prêmio foi dividido entre " + data.quantidadeVencedores + " cartelas. " : ""}O jogo continua valendo Cartela Cheia.`;
         
         preencherComprovante(data, data.indiceCartela, 'Linha');
         falar("Parabéns, você ganhou a linha!"); 
@@ -398,7 +402,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resetarModal();
         
         resultadoTitulo.textContent = "Bingo de Linha!";
-        resultadoMensagem.textContent = `O jogador ${data.nome} completou uma linha. O jogo continua valendo Cartela Cheia!`;
+        resultadoMensagem.textContent = `${data.nome} venceu na linha.${data.quantidadeVencedores > 1 ? " Prêmio dividido entre " + data.quantidadeVencedores + " cartelas." : ""} O jogo continua valendo Cartela Cheia!`;
         falar(`Bingo de linha! O jogador ${data.nome} ganhou.`);
         
         modalResultado.style.display = 'flex';
@@ -410,7 +414,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resetarModal();
         
         resultadoTitulo.textContent = "PARABÉNS! VOCÊ GANHOU!";
-        resultadoMensagem.textContent = `Você completou a cartela e ganhou o grande prêmio! Salve seu comprovante. Entraremos em contato pelo telefone (PIX) cadastrado.`;
+        resultadoMensagem.textContent = `Você ganhou na cartela cheia! ${data.quantidadeVencedores > 1 ? "O prêmio foi dividido entre " + data.quantidadeVencedores + " cartelas. " : ""}Salve seu comprovante com o valor recebido.`;
         
         preencherComprovante(data, data.indiceCartela, 'Cartela Cheia');
         falar("BINGO! Parabéns, você ganhou a cartela cheia!"); 
@@ -427,7 +431,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resetarModal();
 
         resultadoTitulo.textContent = "O Jogo Acabou!";
-        resultadoMensagem.textContent = `Que pena! O jogador ${data.nome} completou a cartela e ganhou o grande prêmio.`;
+        resultadoMensagem.textContent = `${data.nome} venceu na cartela cheia.${data.quantidadeVencedores > 1 ? " Prêmio dividido entre " + data.quantidadeVencedores + " cartelas." : ""}`;
         falar(`Bingo! O jogador ${data.nome} ganhou a cartela cheia.`);
         btnResultadoFechar.textContent = "Voltar ao Início";
 

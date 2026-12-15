@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pix-do-bingo-ads-space-v25'; // Nova versão para forçar reset
+const CACHE_NAME = 'pix-do-bingo-empates-v26'; // Nova versão para forçar reset
 const urlsToCache = [
   '/',
   '/index.html',

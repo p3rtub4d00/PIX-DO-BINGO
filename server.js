@@ -11,6 +11,7 @@ const mongoose = require('mongoose');
 const MongoStore = require('connect-mongo');
 const { confirmarVendaPix } = require('./lib/confirmar-venda-pix');
 const { realizarVendaCambista } = require('./lib/venda-cambista');
+const { coletarVencedores, dividirPremio } = require('./lib/empates');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -77,6 +78,10 @@ const VencedorSchema = new mongoose.Schema({
     nome: { type: String, required: true },
     telefone: String,
     cartela_id: String,
+    valor_premio: Number,
+    premio_total: Number,
+    quantidade_vencedores: Number,
+    numero_decisivo: Number,
     status_pagamento: { type: String, default: 'Pendente' },
     timestamp: { type: Date, default: Date.now }
 });
@@ -1257,8 +1262,14 @@ function getContagemJogadores() {
 }
 
 async function getUltimosVencedores() {
-    const v = await Vencedor.find().sort({ timestamp: -1 }).limit(MAX_VENCEDORES_HISTORICO);
-    return v.map(x => ({ sorteioId: x.sorteio_id, premio: x.premio, nome: x.nome }));
+    const recentes = await Vencedor.find().sort({ timestamp: -1 }).limit(MAX_VENCEDORES_HISTORICO);
+    if (!recentes.length) return [];
+    // Não corta um empate com muitas cartelas no limite do histórico.
+    const ultimaRodada = String(recentes[0].sorteio_id);
+    const atuais = await Vencedor.find({ sorteio_id: ultimaRodada }).sort({ timestamp: -1 });
+    const v = atuais.concat(recentes.filter(x => String(x.sorteio_id) !== ultimaRodada));
+    return v.map(x => ({ sorteioId: x.sorteio_id, premio: x.premio, nome: x.nome,
+        valor: x.valor_premio, quantidadeVencedores: x.quantidade_vencedores, cartelaId: x.cartela_id }));
 }
 
 
@@ -1429,19 +1440,9 @@ async function liberarPremioLinhaAutomaticoPorLucro(idSorteio) {
         { upsert: true }
     );
 
-    await salvarVencedor(idSorteio, 'Linha', vencedorReal.nome, vencedorReal.telefone, vencedorReal.cartela.c_id);
-
-    const sock = io.sockets.sockets.get(vencedorReal.sid);
-    if (sock && !vencedorReal.isManual) {
-        sock.emit('voceGanhouLinha', {
-            cartelaGanhadora: vencedorReal.cartela,
-            indiceCartela: vencedorReal.indiceCartela,
-            premioValor: PREMIO_LINHA
-        });
-        sock.broadcast.emit('alguemGanhouLinha', { nome: vencedorReal.nome });
-    } else {
-        io.emit('alguemGanhouLinha', { nome: vencedorReal.nome });
-    }
+    const empatados = coletarVencedores(jogadores, idSorteio,
+        cartela => checarVencedorLinha(cartela, numerosSorteados));
+    await premiarCartelasEmpatadas(idSorteio, 'Linha', empatados, PREMIO_LINHA);
 
     estadoJogo = 'JOGANDO_CHEIA';
     premioLinhaForcado = null;
@@ -1690,104 +1691,69 @@ async function sortearNumero() {
 
     if (await liberarPremioLinhaAutomaticoPorLucro(idSorteio)) return;
     
-    if(estadoJogo === "JOGANDO_LINHA") {
+    if (estadoJogo === 'JOGANDO_LINHA') {
         if (premioLinhaForcado && premioLinhaForcado.sorteioId === idSorteio) return;
-
-        for(const sid in jogadores) {
-            const jog = jogadores[sid];
-            for(let i=0; i<jog.cartelas.length; i++) {
-                if(jog.cartelas[i].s_id != idSorteio) continue;
-                if(checarVencedorLinha(jog.cartelas[i], numerosSorteados)) {
-                    await salvarVencedor(idSorteio, 'Linha', jog.nome, jog.telefone, jog.cartelas[i].c_id);
-                    const sock = io.sockets.sockets.get(sid);
-                    if(sock && !jog.isBot && !jog.isManual) {
-                        sock.emit('voceGanhouLinha', { cartelaGanhadora: jog.cartelas[i], indiceCartela: i, premioValor: PREMIO_LINHA });
-                        sock.broadcast.emit('alguemGanhouLinha', { nome: jog.nome });
-                    } else io.emit('alguemGanhouLinha', { nome: jog.nome });
-                    
-                    estadoJogo = "JOGANDO_CHEIA";
-                    await salvarEstadoJogo(); // Salva a mudança de estado
-                    io.emit('estadoJogoUpdate', { sorteioId: idSorteio, estado: estadoJogo });
-                    return; 
-                }
-            }
+        const vencedores = coletarVencedores(jogadores, idSorteio,
+            cartela => checarVencedorLinha(cartela, numerosSorteados));
+        if (vencedores.length) {
+            await premiarCartelasEmpatadas(idSorteio, 'Linha', vencedores, PREMIO_LINHA);
+            estadoJogo = 'JOGANDO_CHEIA';
+            await salvarEstadoJogo();
+            io.emit('estadoJogoUpdate', { sorteioId: idSorteio, estado: estadoJogo });
+            return;
         }
     }
-    
-    if(estadoJogo === "JOGANDO_CHEIA") {
-        for(const sid in jogadores) {
-            const jog = jogadores[sid];
-            for(let i=0; i<jog.cartelas.length; i++) {
-                if(jog.cartelas[i].s_id != idSorteio) continue;
-                if(checarVencedorCartelaCheia(jog.cartelas[i], sSet)) {
-                    clearInterval(intervaloSorteio);
-                    estadoJogo = "ANUNCIANDO_VENCEDOR";
-                    await salvarEstadoJogo(); // Salva o fim do sorteio
-                    io.emit('estadoJogoUpdate', { sorteioId: idSorteio, estado: estadoJogo });
-                    
-                    await salvarVencedor(idSorteio, 'Cartela Cheia', jog.nome, jog.telefone, jog.cartelas[i].c_id);
 
-                    let premioValor = parseFloat(PREMIO_CHEIA) || 0;
-                    if (sorteioEspecialEmAndamento) {
-                        const confEspecial = await Config.findOne({ chave: 'sorteio_especial_valor' });
-                        premioValor = parseFloat(confEspecial?.valor || '1000') || 1000;
-                    }
-
-                    const linhaVencedora = await Vencedor.findOne({
-                        sorteio_id: idSorteio,
-                        premio: 'Linha'
-                    }).sort({ timestamp: -1 }).lean();
-
-                    const duracaoTelaFinalMs = 25000;
-                    resultadoFinalAtual = {
-                        sorteioId: idSorteio,
-                        vencedor: {
-                            nome: jog.nome,
-                            premio: 'Cartela Cheia',
-                            valor: premioValor,
-                            cartelaId: jog.cartelas[i].c_id || null
-                        },
-                        vencedorLinha: linhaVencedora ? {
-                            nome: linhaVencedora.nome,
-                            cartelaId: linhaVencedora.cartela_id || null,
-                            valor: parseFloat(PREMIO_LINHA) || 0
-                        } : null,
-                        participantes: getContagemJogadores().total,
-                        numerosSorteados: [...numerosSorteados],
-                        encerradoEm: new Date().toISOString(),
-                        exibirAte: Date.now() + duracaoTelaFinalMs,
-                        duracaoSegundos: Math.round(duracaoTelaFinalMs / 1000)
-                    };
-
-                    await salvarEstadoJogo(); // Inclui o resultado e o prazo da tela final.
-
-                    const dadosVencedor = {
-                        nome: jog.nome,
-                        cartelaGanhadora: jog.cartelas[i],
-                        indiceCartela: i,
-                        premioValor
-                    };
-                    const sock = (!jog.isBot && !jog.isManual) ? sid : null;
-
-                    // Notifica os jogadores imediatamente; o telão permanece 25s no encerramento.
-                    if (sock && io.sockets.sockets.get(sock)) {
-                        io.to(sock).emit('voceGanhouCartelaCheia', dadosVencedor);
-                        io.sockets.sockets.get(sock).broadcast.emit('alguemGanhouCartelaCheia', { nome: dadosVencedor.nome });
-                    } else {
-                        io.emit('alguemGanhouCartelaCheia', { nome: dadosVencedor.nome });
-                    }
-
-                    io.emit('resultadoFinalRodada', resultadoFinalAtual);
-
-                    setTimeout(() => {
-                        terminarRodada(dadosVencedor, sock, { notificarVencedor: false });
-                    }, duracaoTelaFinalMs);
-                    return;
-                }
+    if (estadoJogo === 'JOGANDO_CHEIA') {
+        const vencedores = coletarVencedores(jogadores, idSorteio,
+            cartela => checarVencedorCartelaCheia(cartela, sSet));
+        if (vencedores.length) {
+            let premioTotal = parseFloat(PREMIO_CHEIA) || 0;
+            if (sorteioEspecialEmAndamento) {
+                const confEspecial = await Config.findOne({ chave: 'sorteio_especial_valor' });
+                premioTotal = parseFloat(confEspecial?.valor || '1000') || 1000;
             }
+            const premiados = await premiarCartelasEmpatadas(idSorteio, 'Cartela Cheia', vencedores, premioTotal);
+            clearInterval(intervaloSorteio);
+            intervaloSorteio = null;
+            estadoJogo = 'ANUNCIANDO_VENCEDOR';
+            const linhas = await Vencedor.find({ sorteio_id: idSorteio, premio: 'Linha' }).lean();
+            const vencedoresLinha = linhas.map(v => ({
+                nome: v.nome, cartelaId: v.cartela_id,
+                valor: v.valor_premio ?? (parseFloat(PREMIO_LINHA) || 0)
+            }));
+            const duracaoTelaFinalMs = 25000;
+            resultadoFinalAtual = {
+                sorteioId: idSorteio,
+                vencedores: premiados,
+                vencedoresLinha,
+                premioTotal,
+                // Campos anteriores mantidos para páginas que ainda estejam em cache.
+                vencedor: {
+                    nome: premiados.map(v => v.nome).join(', '), premio: 'Cartela Cheia',
+                    valor: premioTotal, cartelaId: premiados.map(v => v.cartelaId).join(', ')
+                },
+                vencedorLinha: vencedoresLinha.length ? {
+                    nome: vencedoresLinha.map(v => v.nome).join(', '),
+                    cartelaId: vencedoresLinha.map(v => v.cartelaId).join(', '),
+                    valor: vencedoresLinha.reduce((total, v) => total + v.valor, 0)
+                } : null,
+                participantes: getContagemJogadores().total,
+                numerosSorteados: [...numerosSorteados],
+                encerradoEm: new Date().toISOString(),
+                exibirAte: Date.now() + duracaoTelaFinalMs,
+                duracaoSegundos: 25
+            };
+            await salvarEstadoJogo();
+            io.emit('estadoJogoUpdate', { sorteioId: idSorteio, estado: estadoJogo });
+            io.emit('resultadoFinalRodada', resultadoFinalAtual);
+            setTimeout(() => {
+                terminarRodada({}, null, { notificarVencedor: false });
+            }, duracaoTelaFinalMs);
+            return;
         }
     }
-    
+
     const perto = [];
     for(const sid in jogadores) {
         if(!jogadores[sid].cartelas) continue;
@@ -1803,10 +1769,53 @@ async function sortearNumero() {
     }
 }
 
-async function salvarVencedor(sid, premio, nome, tel, cid) {
-    await Vencedor.create({ sorteio_id: sid, premio, nome, telefone: tel, cartela_id: cid });
-    const u = await getUltimosVencedores();
-    io.emit('atualizarVencedores', u);
+async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTotal) {
+    const partes = dividirPremio(vencedores, premioTotal);
+    if (!partes.length) return [];
+    // Upsert por rodada, prêmio e cartela evita duplicar registros numa repetição.
+    await Vencedor.bulkWrite(partes.map(v => ({
+        updateOne: {
+            filter: { _id: crypto.createHash('sha256')
+                .update(JSON.stringify([String(sorteioId), premio, v.chave])).digest('hex').slice(0, 24) },
+            update: { $setOnInsert: {
+                sorteio_id: String(sorteioId), premio, nome: v.nome, telefone: v.telefone,
+                cartela_id: v.cartela.c_id, valor_premio: v.valor,
+                premio_total: v.premioTotal, quantidade_vencedores: partes.length,
+                numero_decisivo: numerosSorteados[numerosSorteados.length - 1],
+                status_pagamento: 'Pendente', timestamp: new Date()
+            } },
+            upsert: true
+        }
+    })));
+    const resumo = partes.map(v => ({
+        nome: v.nome, cartelaId: v.cartela.c_id, valor: v.valor,
+        quantidadeVencedores: partes.length
+    }));
+    const porSocket = new Map();
+    for (const v of partes) {
+        if (v.isBot || v.isManual || !io.sockets.sockets.has(v.sid)) continue;
+        if (!porSocket.has(v.sid)) porSocket.set(v.sid, []);
+        porSocket.get(v.sid).push(v);
+    }
+    const evento = premio === 'Linha' ? 'voceGanhouLinha' : 'voceGanhouCartelaCheia';
+    for (const [sid, minhas] of porSocket) {
+        const primeira = minhas[0];
+        io.to(sid).emit(evento, {
+            cartelaGanhadora: primeira.cartela, indiceCartela: primeira.indiceCartela,
+            premioValor: (minhas.reduce((total, v) => total + v.valorCentavos, 0) / 100).toFixed(2),
+            quantidadeVencedores: partes.length,
+            cartelasPremiadas: minhas.map(v => ({
+                cartelaGanhadora: v.cartela, indiceCartela: v.indiceCartela, valor: v.valor
+            }))
+        });
+    }
+    io.except([...porSocket.keys()]).emit(premio === 'Linha' ? 'alguemGanhouLinha' : 'alguemGanhouCartelaCheia', {
+        nome: [...new Set(partes.map(v => v.nome))].join(', '),
+        quantidadeVencedores: partes.length, vencedores: resumo, premioTotal: Number(premioTotal)
+    });
+    const historico = await getUltimosVencedores();
+    io.emit('atualizarVencedores', historico, { sorteioId, premio, vencedores: resumo });
+    return resumo;
 }
 
 async function terminarRodada(vencedor, socketId, { notificarVencedor = true } = {}) {

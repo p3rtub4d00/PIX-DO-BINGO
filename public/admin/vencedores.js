@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
             linha.innerHTML = `
                 <td class="col-data">${vencedor.data_formatada || '--'}</td>
                 <td class="col-sorteio">${vencedor.sorteio_id}</td>
-                <td class="col-premio">${vencedor.premio}</td>
+                <td class="col-premio">${vencedor.premio}${vencedor.valor_premio != null ? `<br>${Number(vencedor.valor_premio).toLocaleString("pt-BR", {style:"currency", currency:"BRL"})}${vencedor.quantidade_vencedores > 1 ? ` — divisão entre ${vencedor.quantidade_vencedores} cartelas` : ""}` : ""}</td>
                 <td class="col-nome">${vencedor.nome.replace(/</g, "&lt;")}</td>
                 <td class="col-telefone">${vencedor.telefone || '--'}</td>
                 <td class="col-status">
