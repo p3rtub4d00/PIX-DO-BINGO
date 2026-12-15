@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const { validarRecarga } = require('../lib/validar-recarga');
+const { realizarRecarga } = require('../lib/realizar-recarga');
 const id = '1234567890abcdef12345678';
 
 function fixture({ missing = false, fail = false } = {}) {
@@ -13,12 +13,12 @@ function fixture({ missing = false, fail = false } = {}) {
     const end = source.indexOf("app.get('/admin/api/comissoes'", start);
     const auth = () => {};
     const scope = { app: { post(route, check, fn) { assert.equal(check, auth); handler = fn; } },
-        checkAdmin: auth, validarRecarga, console: { error() {} },
+        checkAdmin: auth, realizarRecarga, mongoose: { connection: { transaction: fn => fn({}) } }, console: { error() {} },
         Cambista: { async findByIdAndUpdate(cambistaId, operation) {
             if (fail) throw new Error('banco indisponível');
             updates.push({ cambistaId, operation });
             return missing ? null : { saldo_creditos: 10 + operation.$inc.saldo_creditos };
-        } }, TransacaoCredito: { async create(data) { transactions.push(data); } } };
+        } }, TransacaoCredito: { async create(data) { transactions.push(...data); } } };
     vm.runInNewContext(source.slice(start, end), scope);
     return { updates, transactions, async request(body) {
         const res = { code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
