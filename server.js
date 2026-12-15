@@ -17,6 +17,7 @@ const { congelarPrecoPix, conferirValorPagoPix } = require('./lib/preco-pix');
 const { validarIdentificadorEspecial, identificarEspecialPago } = require('./lib/especial-pix');
 const { sairAdmin } = require('./lib/logout-admin');
 const { iniciarSessaoAdmin } = require('./lib/login-admin');
+const { validarVendaManual } = require('./lib/validar-venda-manual');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -921,9 +922,14 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
 app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
     if (sorteioEspecialEmAndamento) return res.status(400).json({ success: false, message: 'Sorteio Especial em andamento' });
     
-    const { quantidade, nome, telefone } = req.body;
+    let dados;
+    try {
+        dados = validarVendaManual(req.body, PRECO_CARTELA);
+    } catch (error) {
+        return res.status(error.status || 400).json({ success: false, message: error.message });
+    }
+    const { quantidade, nome, telefone, valorTotal } = dados;
     const sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
-    const preco = parseFloat(PRECO_CARTELA);
     
     const cartelas = [];
     for(let i=0; i<quantidade; i++) cartelas.push(gerarDadosCartela(sorteioAlvo));
@@ -933,7 +939,7 @@ app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
         nome_jogador: nome,
         telefone: telefone,
         quantidade_cartelas: quantidade,
-        valor_total: quantidade * preco,
+        valor_total: valorTotal,
         tipo_venda: 'Manual',
         cartelas_json: JSON.stringify(cartelas),
         tipo_sorteio: 'regular'
