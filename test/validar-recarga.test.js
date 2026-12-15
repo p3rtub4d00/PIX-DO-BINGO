@@ -18,11 +18,11 @@ function fixture({ missing = false, fail = false } = {}) {
             if (fail) throw new Error('banco indisponível');
             updates.push({ cambistaId, operation });
             return missing ? null : { saldo_creditos: 10 + operation.$inc.saldo_creditos };
-        } }, TransacaoCredito: { async create(data) { transactions.push(...data); } } };
+        } }, TransacaoCredito: { async findOne() { return null; }, async create(data) { transactions.push(...data); } } };
     vm.runInNewContext(source.slice(start, end), scope);
     return { updates, transactions, async request(body) {
         const res = { code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
-        await handler({ body, session: { usuario: 'admin-teste' } }, res); return res;
+        await handler({ body, headers: { 'idempotency-key': 'pedido-recarga-teste-123456' }, session: { usuario: 'admin-teste' } }, res); return res;
     } };
 }
 

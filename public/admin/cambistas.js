@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabelaCorpo = document.getElementById('tabela-cambistas-corpo');
     const criarStatus = document.getElementById('criar-status');
     const recargaStatus = document.getElementById('recarga-status');
+    const pedidoRecarga = window.criarPedidoRecarga();
 
     // Função para formatar BRL
     function formatarBRL(valor) {
@@ -83,7 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     tabelaCorpo.appendChild(linha);
 
                     // Adiciona no select (apenas se estiver ativo)
-                    if (c.ativo) {
+                    if (c.ativo || pedidoRecarga.pendente?.cambistaId === String(c.id)) {
                         const option = document.createElement('option');
                         option.value = c.id;
                         option.textContent = `${c.usuario} (Saldo: ${formatarBRL(c.saldo_creditos)})`;
@@ -91,6 +92,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 });
                 selectCambistaRecarga.disabled = false;
+                if (pedidoRecarga.pendente) {
+                    selectCambistaRecarga.value = pedidoRecarga.pendente.cambistaId;
+                    inputValorRecarga.value = (pedidoRecarga.pendente.centavos / 100).toFixed(2);
+                }
             } else {
                 throw new Error(data.message || 'Erro ao processar dados.');
             }
@@ -146,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const cambistaId = selectCambistaRecarga.value;
         const valor = Number(inputValorRecarga.value);
         const btn = formCreditos.querySelector('button');
+        if (btn.disabled) return;
 
         if (!cambistaId || !valor || valor <= 0) {
             mostrarStatus(recargaStatus, 'Selecione um cambista e insira um valor válido.', false);
@@ -160,18 +166,23 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.textContent = 'Adicionando...';
         
         try {
+             const pedidoId = pedidoRecarga.obter(cambistaId, valor);
              const response = await fetch('/admin/api/cambistas/adicionar-creditos', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': pedidoId },
                 body: JSON.stringify({ cambistaId, valor }),
             });
             const data = await response.json();
 
             if (response.ok && data.success) {
-                mostrarStatus(recargaStatus, `Créditos adicionados com sucesso! Novo saldo: ${formatarBRL(data.novoSaldo)}`, true);
+                pedidoRecarga.concluir();
+                mostrarStatus(recargaStatus, data.jaProcessada
+                    ? 'Esta recarga já estava confirmada. Nenhum crédito foi adicionado novamente.'
+                    : `Créditos adicionados com sucesso! Novo saldo: ${formatarBRL(data.novoSaldo)}`, true);
                 formCreditos.reset();
                 carregarCambistas(); // Atualiza a lista
             } else {
+                if (response.status === 400 || response.status === 404) pedidoRecarga.concluir();
                 throw new Error(data.message || 'Erro desconhecido.');
             }
         } catch (error) {

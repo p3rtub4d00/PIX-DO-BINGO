@@ -4,7 +4,7 @@ const { realizarRecarga } = require('../lib/realizar-recarga');
 const id = '1234567890abcdef12345678';
 
 function fixture({ fail, retry = false, missing = false } = {}) {
-    let state = { saldo: 10, history: [] }, calls = 0, transactions = 0, queue = Promise.resolve();
+    let state = { saldo: 10, history: [] }, calls = 0, transactions = 0, nonce = 0, queue = Promise.resolve();
     const sessions = [];
     const mongoose = { connection: { transaction(callback, options) {
         assert.equal(options.readPreference, 'primary');
@@ -20,7 +20,9 @@ function fixture({ fail, retry = false, missing = false } = {}) {
             if (retry) await attempt(); // Primeira tentativa é abortada antes de repetir.
             const { session, result } = await attempt();
             if (fail === 'commit') throw new Error('falha no commit');
-            state = session.state; return result;
+            state = session.state;
+            if (fail === 'resposta') throw new Error('resposta perdida após commit');
+            return result;
         });
         queue = task.catch(() => {}); return task;
     } } };
@@ -33,14 +35,17 @@ function fixture({ fail, retry = false, missing = false } = {}) {
         options.session.state.saldo += update.$inc.saldo_creditos;
         return { saldo_creditos: options.session.state.saldo };
     } };
-    const TransacaoCredito = { async create(docs, { session }) {
+    const TransacaoCredito = { async findOne(query, projection, options = {}) {
+        return (options.session?.state || state).history.find(doc => doc._id === query._id) || null;
+    }, async create(docs, { session }) {
         assert.ok(sessions.includes(session)); assert.ok(Array.isArray(docs));
         if (fail === 'historico') throw new Error('falha no histórico');
+        if (session.state.history.some(item => item._id === docs[0]._id)) throw Object.assign(new Error('duplicado'), { code: 11000 });
         session.state.history.push(...docs);
     } };
     return { get state() { return state; }, get calls() { return calls; }, get transactions() { return transactions; },
-        run: body => realizarRecarga({ mongoose, Cambista, TransacaoCredito,
-            body: body || { cambistaId: id, valor: 0.25 }, usuario: 'admin-teste' }) };
+        run: (body, pedidoId = 'pedido-recarga-' + String(++nonce).padStart(20, '0'), usuario = 'admin-teste') => realizarRecarga({ mongoose, Cambista, TransacaoCredito,
+            body: body || { cambistaId: id, valor: 0.25 }, pedidoId, usuario }) };
 }
 
 test('recarga confirma saldo e histórico na mesma sessão', async () => {
@@ -84,4 +89,42 @@ test('validação inválida não abre transação e banco sem suporte não execu
     await assert.rejects(unsupported.run(), /transações indisponíveis/);
     assert.equal(unsupported.calls, 0); assert.equal(unsupported.state.history.length, 0);
     assert.equal(unsupported.state.saldo, 10);
+});
+
+test('vinte repetições simultâneas do mesmo pedido creditam uma única vez', async () => {
+    const h = fixture(), pedido = 'mesmo-pedido-recarga-123456';
+    const results = await Promise.all(Array.from({ length: 20 }, () => h.run(undefined, pedido)));
+    assert.equal(h.state.saldo, 10.25); assert.equal(h.state.history.length, 1);
+    assert.equal(results.filter(r => !r.jaProcessada).length, 1);
+    assert.equal(results.filter(r => r.jaProcessada).length, 19);
+});
+
+test('pedido repetido após nova recarga retorna confirmação original sem novo incremento', async () => {
+    const h = fixture();
+    await h.run(undefined, 'pedido-recarga-original-123');
+    await h.run(undefined, 'pedido-recarga-seguinte-456');
+    const result = await h.run(undefined, 'pedido-recarga-original-123');
+    assert.equal(result.jaProcessada, true); assert.equal(result.novoSaldo, 10.25);
+    assert.equal(h.state.saldo, 10.5); assert.equal(h.state.history.length, 2);
+});
+
+test('mesmo pedido com valor ou cambista diferente é recusado, sem alterar saldo', async () => {
+    const h = fixture(), pedido = 'pedido-recarga-conflito-123';
+    await h.run(undefined, pedido);
+    await assert.rejects(h.run({ cambistaId: id, valor: 5 }, pedido), { status: 409 });
+    await assert.rejects(h.run({ cambistaId: 'aaaaaaaaaaaaaaaaaaaaaaaa', valor: 0.25 }, pedido), { status: 409 });
+    assert.equal(h.state.saldo, 10.25); assert.equal(h.state.history.length, 1);
+});
+
+test('chaves novas ou administrador distinto representam novas recargas', async () => {
+    const h = fixture(), pedido = 'pedido-recarga-multiplos-123';
+    await h.run(undefined, pedido, 'admin-um'); await h.run(undefined, pedido, 'admin-dois');
+    assert.equal(h.state.history.length, 2); assert.equal(h.state.saldo, 10.5);
+});
+
+test('resposta perdida após commit recupera a confirmação persistida sem creditar de novo', async () => {
+    const h = fixture({ fail: 'resposta' });
+    const result = await h.run(undefined, 'pedido-recarga-resposta-123');
+    assert.equal(result.jaProcessada, true); assert.equal(h.state.saldo, 10.25);
+    assert.equal(h.state.history.length, 1);
 });

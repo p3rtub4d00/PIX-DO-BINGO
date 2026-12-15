@@ -130,6 +130,9 @@ const Comissao = mongoose.model('Comissao', ComissaoSchema);
 const TransacaoCreditoSchema = new mongoose.Schema({
     cambista_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Cambista', required: true },
     admin_usuario: String,
+    recarga_pedido_hash: String,
+    recarga_centavos: Number,
+    saldo_apos: Number,
     valor_alteracao: Number,
     tipo: String,
     venda_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Venda' },
@@ -1085,9 +1088,9 @@ app.post('/admin/api/cambistas/toggle-status', checkAdmin, async (req, res) => {
 app.post('/admin/api/cambistas/adicionar-creditos', checkAdmin, async (req, res) => {
     try {
         res.json(await realizarRecarga({ mongoose, Cambista, TransacaoCredito,
-            body: req.body, usuario: req.session.usuario }));
+            body: req.body, usuario: req.session.usuario, pedidoId: req.headers['idempotency-key'] }));
     } catch (error) {
-        const status = [400, 404].includes(error.status) ? error.status : 503;
+        const status = [400, 404, 409].includes(error.status) ? error.status : 503;
         if (status === 503) console.error('Falha ao confirmar recarga:', error.message);
         res.status(status).json({ success: false, message: status !== 503
             ? error.message : 'Não foi possível confirmar a recarga. Confira o saldo e o histórico antes de tentar novamente.' });
