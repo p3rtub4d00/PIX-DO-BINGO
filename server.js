@@ -1480,7 +1480,7 @@ async function getAdminStatusData() {
 
         const vendasRes = await Venda.aggregate([
             { $match: matchCriteria },
-            { $group: { _id: null, qtd: { $sum: 1 }, total: { $sum: "$valor_total" } } }
+            { $group: { _id: null, qtd: { $sum: "$quantidade_cartelas" }, total: { $sum: "$valor_total" } } }
         ]);
 
         if (vendasRes.length > 0) {
