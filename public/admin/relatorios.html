@@ -27,13 +27,21 @@
                     Exibir apenas os últimos 30 dias
                 </label>
             </div>
+            <form id="form-busca-vendas" class="admin-section-toolbar" role="search" style="gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+                <div class="form-grupo" style="flex:1; min-width:180px; margin-bottom:0;">
+                    <label for="busca-vendas">Buscar vendas</label>
+                    <input type="text" id="busca-vendas" maxlength="80" placeholder="Nome, telefone ou sorteio #" autocomplete="off">
+                </div>
+                <button type="submit" id="buscar-vendas" class="btn-comprar" style="width:auto;">Buscar</button>
+                <button type="button" id="limpar-busca-vendas" class="btn-comprar" style="width:auto;">Limpar busca</button>
+            </form>
             <div class="relatorio-resumo">
                 <div class="resumo-card">
-                    <h3>Faturamento no período</h3>
+                    <h3>Faturamento dos resultados</h3>
                     <span class="valor arrecadado" id="total-arrecadado">R$ 0,00</span>
                 </div>
                 <div class="resumo-card">
-                    <h3>Cartelas vendidas no período</h3>
+                    <h3>Cartelas nos resultados</h3>
                     <span class="valor cartelas" id="total-cartelas">0</span>
                 </div>
             </div>

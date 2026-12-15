@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { lerPagina, paginacaoAdmin } = require('../lib/paginacao-admin');
+const { filtroBuscaVendas } = require('../lib/busca-vendas');
 const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const now = Date.parse('2026-12-15T15:00:00Z');
 const day = 86400000;
@@ -11,22 +12,25 @@ const day = 86400000;
 function fixture() {
     const routes = {}, queries = [], auth = () => {};
     const docs = [
-        { timestamp: new Date(now), valor_total: 10, quantidade_cartelas: 2, sorteio_id: 5, cartelas_json: '[1,2]' },
+        { timestamp: new Date(now), nome_jogador: 'Ana Silva', telefone: '(69) 99999-1234', valor_total: 10, quantidade_cartelas: 2, sorteio_id: 5, cartelas_json: '[1,2]' },
         { timestamp: new Date(now - 30 * day), valor_total: 5, quantidade_cartelas: 1, sorteio_id: 4, cartelas_json: '[3]' },
         { timestamp: new Date(now - 31 * day), valor_total: 20, quantidade_cartelas: 4,
             tipo_sorteio: 'especial_agendado', sorteio_id_especial: 'especial-antigo', cartelas_json: '[4,5,6,7]' }
     ];
     const original = JSON.stringify(docs);
+    const matches = (doc, query) => (!query.timestamp || doc.timestamp >= query.timestamp.$gte) &&
+        (!query.$or || query.$or.some(option => Object.entries(option).every(([key, value]) =>
+            value instanceof RegExp ? value.test(String(doc[key] ?? '')) : value === doc[key])));
     const record = (url, middleware, handler) => { assert.equal(middleware, auth); routes[url] = handler; };
-    const scope = { app: { get: record, post: record }, checkAdmin: auth, lerPagina, paginacaoAdmin,
+    const scope = { app: { get: record, post: record }, checkAdmin: auth, lerPagina, paginacaoAdmin, filtroBuscaVendas,
         Date: class extends Date { static now() { return now; } }, formatarDataBR: date => date.toISOString(),
         Venda: { async aggregate(pipeline) {
             const query = pipeline[0].$match;
-            const selected = docs.filter(doc => !query.timestamp || doc.timestamp >= query.timestamp.$gte);
+            const selected = docs.filter(doc => matches(doc, query));
             return [{ totalRegistros: selected.length, total: selected.reduce((sum, d) => sum + d.valor_total, 0),
                 qtd: selected.reduce((sum, d) => sum + d.quantidade_cartelas, 0) }];
         }, find(query) { queries.push(query); return { sort() { return this; }, skip() { return this; }, limit() { return this; }, select() {
-            return docs.filter(doc => !query.timestamp || doc.timestamp >= query.timestamp.$gte)
+            return docs.filter(doc => matches(doc, query))
                 .map(doc => ({ ...doc, toObject() { return { ...doc }; } }));
         } }; }, deleteMany() { throw new Error('Exclusão não permitida'); } } };
     const start = source.indexOf("app.get('/admin/api/vendas'");
@@ -68,6 +72,19 @@ test('rota antiga de limpar vendas responde 410 e preserva o banco', async () =>
     assert.equal(res.code, 410); assert.equal(res.data.success, false);
     assert.match(res.data.message, /exclusão.*desativada/);
     assert.equal(h.queries.length, 0); assert.equal(JSON.stringify(h.docs), h.original);
+});
+
+test('busca usa o mesmo filtro da lista e dos totais e preserva cartelas', async () => {
+    const h = fixture();
+    for (const busca of ['ana', '69999991234', '#5']) {
+        const res = await h.request('/admin/api/vendas', { periodo: '30dias', busca });
+        assert.equal(res.code, 200); assert.equal(res.data.vendas.length, 1);
+        assert.equal(res.data.totais.faturamento_total, 10); assert.equal(res.data.totais.cartelas_total, 2);
+        assert.equal(res.data.paginacao.totalRegistros, 1);
+    }
+    const empty = await h.request('/admin/api/vendas', { busca: 'inexistente' });
+    assert.equal(empty.data.vendas.length, 0); assert.equal(empty.data.totais.faturamento_total, 0);
+    assert.equal(JSON.stringify(h.docs), h.original);
 });
 
 test('painel alterna o filtro por consultas GET e permite voltar ao histórico completo', async () => {

@@ -25,6 +25,7 @@ const { comProtecaoEspecial, protegerEspecialVendido } = require('./lib/proteger
 const { confirmarComissaoPaga } = require('./lib/confirmar-comissao-paga');
 const { realizarRecarga } = require('./lib/realizar-recarga');
 const { lerPagina, paginacaoAdmin } = require('./lib/paginacao-admin');
+const { filtroBuscaVendas } = require('./lib/busca-vendas');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -971,8 +972,8 @@ app.get('/admin/api/vendas', checkAdmin, async (req, res) => {
     if (!['todas', '30dias'].includes(periodo)) {
         return res.status(400).json({ success: false, message: 'Período de vendas inválido.' });
     }
-    const filtro = periodo === '30dias'
-        ? { timestamp: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } : {};
+    const filtro = { ...filtroBuscaVendas(req.query.busca), ...(periodo === '30dias'
+        ? { timestamp: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } : {}) };
     const [resumo] = await Venda.aggregate([
         { $match: filtro },
         { $group: { _id: null, totalRegistros: { $sum: 1 },
