@@ -1,9 +1,10 @@
-const CACHE_NAME = 'pix-do-bingo-public-v28';
+const CACHE_NAME = 'pix-do-bingo-public-v29';
 const urlsToCache = [
   '/', '/index.html', '/espera.html', '/jogo.html', '/dashboard.html',
   '/style.css', '/jogo.css', '/dashboard.css',
   '/script.js', '/espera.js', '/jogo.js', '/dashboard.js',
-  '/anuncie.html', '/anuncie.css', '/anuncie.js', '/manifest.json'
+  '/anuncie.html', '/anuncie.css', '/anuncie.js', '/manifest.json',
+  '/imagens/pix-bingo-pwa-2026-192.png', '/imagens/pix-bingo-pwa-2026-512.png'
 ];
 
 // Lista explícita de arquivos públicos. Rotas, APIs e URLs com parâmetros não entram.
