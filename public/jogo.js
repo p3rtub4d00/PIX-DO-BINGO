@@ -520,6 +520,7 @@ document.addEventListener('DOMContentLoaded', () => {
         marcarNumerosSorteados(numerosSorteadosDaRodada);
 
         socket.emit('registerPlayer', {
+            vendaId,
             nome: nomeJogador || 'Jogador',
             telefone: telefoneJogador || '',
             cartelas: cartelasSalvas

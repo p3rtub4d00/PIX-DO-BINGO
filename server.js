@@ -2007,6 +2007,8 @@ io.on('connection', async (socket) => {
                 return;
             }
 
+            socket.data.vendaId = String(v._id);
+
             socket.emit('cartelasEncontradas', {
                 cartelas,
                 nome: v.nome_jogador || '',
@@ -2019,14 +2021,42 @@ io.on('connection', async (socket) => {
         }
     });
 
-    socket.on('registerPlayer', (p) => {
-        if(p && p.cartelas.length > 0) {
-            const sId = p.cartelas[0].s_id;
+    // A participação usa exclusivamente a venda persistida, nunca cartelas do navegador.
+    socket.on('registerPlayer', async (p = {}) => {
+        try {
+            const vendaId = p?.vendaId || socket.data.vendaId;
+            if (typeof vendaId !== 'string' || !mongoose.isValidObjectId(vendaId)) {
+                socket.emit('cartelasNaoEncontradas');
+                return;
+            }
+
+            const venda = await Venda.findById(vendaId);
+            if (!venda) {
+                socket.emit('cartelasNaoEncontradas');
+                return;
+            }
+
+            // Verifica a rodada após a consulta, pois ela pode mudar durante o acesso ao banco.
             const valido = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
-            if(sId == valido) {
-                jogadores[socket.id] = { nome: p.nome, telefone: p.telefone, cartelas: p.cartelas };
-                io.emit('contagemJogadores', getContagemJogadores());
-            } else socket.emit('cartelaAntiga');
+            const tipoCorreto = sorteioEspecialEmAndamento
+                ? venda.tipo_sorteio === 'especial_agendado' && venda.sorteio_id_especial === valido
+                : venda.tipo_sorteio === 'regular' && venda.sorteio_id === valido;
+            const cartelas = lerCartelasDaVenda(venda);
+            if (!tipoCorreto || cartelas.length === 0 || cartelas.some(c => !c || String(c.s_id) !== String(valido))) {
+                socket.emit('cartelaAntiga');
+                return;
+            }
+            if (!socket.connected) return;
+
+            jogadores[socket.id] = {
+                nome: venda.nome_jogador,
+                telefone: venda.telefone,
+                cartelas
+            };
+            io.emit('contagemJogadores', getContagemJogadores());
+        } catch (e) {
+            console.error('Erro ao registrar cartelas da venda:', e.message);
+            socket.emit('cartelasNaoEncontradas');
         }
     });
     
