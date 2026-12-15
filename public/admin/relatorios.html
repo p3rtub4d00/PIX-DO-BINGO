@@ -22,21 +22,23 @@
                     <h2>Histórico de Vendas</h2>
                     <p>Todas as vendas (online e manuais) registradas no sistema.</p>
                 </div>
-                <button id="btn-limpar-vendas" class="btn-comprar btn-perigo" style="width: auto; white-space: nowrap;">
-                    Limpar Histórico
-                </button>
+                <label for="ocultar-vendas-antigas">
+                    <input type="checkbox" id="ocultar-vendas-antigas">
+                    Exibir apenas os últimos 30 dias
+                </label>
             </div>
             <div class="relatorio-resumo">
                 <div class="resumo-card">
-                    <h3>Faturamento Total</h3>
+                    <h3>Faturamento no período</h3>
                     <span class="valor arrecadado" id="total-arrecadado">R$ 0,00</span>
                 </div>
                 <div class="resumo-card">
-                    <h3>Total de Cartelas Vendidas</h3>
+                    <h3>Cartelas vendidas no período</h3>
                     <span class="valor cartelas" id="total-cartelas">0</span>
                 </div>
             </div>
 
+            <p id="vendas-periodo-info" role="status">Exibindo todo o histórico. O filtro apenas oculta vendas da listagem; nenhum registro é apagado.</p>
             <p class="admin-table-hint">Deslize a tabela para ver todas as informações.</p><div class="tabela-relatorio-container" tabindex="0" role="region" aria-label="Tabela de vendas">
                 <table class="relatorio-vendas">
                     <thead>

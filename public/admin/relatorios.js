@@ -4,9 +4,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const totalArrecadadoEl = document.getElementById('total-arrecadado');
     const totalCartelasEl = document.getElementById('total-cartelas');
     const tabelaCorpo = document.getElementById('tabela-vendas-corpo');
-    // *** INÍCIO DA MODIFICAÇÃO: SELETOR DO BOTÃO ***
-    const btnLimparVendas = document.getElementById('btn-limpar-vendas');
-    // *** FIM DA MODIFICAÇÃO ***
+    const filtroAntigas = document.getElementById('ocultar-vendas-antigas');
+    const periodoInfo = document.getElementById('vendas-periodo-info');
 
     // Função para formatar BRL
     function formatarBRL(valor) {
@@ -22,11 +21,12 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         
+        if (filtroAntigas) filtroAntigas.disabled = true;
         // Limpa a tabela antes de carregar
         tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>`;
 
         try {
-            const response = await fetch('/admin/api/vendas', {
+            const response = await fetch('/admin/api/vendas?periodo=' + (filtroAntigas?.checked ? '30dias' : 'todas'), {
                 headers: { 'Accept': 'application/json' }
             });
 
@@ -50,13 +50,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 // Preenche a tabela
                 preencherTabela(data.vendas);
+                if (periodoInfo) periodoInfo.textContent = (filtroAntigas?.checked
+                    ? 'Exibindo os últimos 30 dias.' : 'Exibindo todo o histórico.') +
+                    ' O filtro apenas oculta vendas da listagem; nenhum registro é apagado.';
             } else {
                 throw new Error(data.message || "Erro ao buscar dados.");
             }
 
         } catch (error) {
             console.error("Falha ao carregar relatório:", error);
-            tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; color: red; padding: 20px;">Erro ao carregar relatório: ${error.message}</td></tr>`;
+            tabelaCorpo.innerHTML = '';
+            const linha = document.createElement('tr');
+            const celula = document.createElement('td');
+            celula.colSpan = 7;
+            celula.textContent = 'Erro ao carregar relatório: ' + error.message;
+            linha.appendChild(celula); tabelaCorpo.appendChild(linha);
+            totalArrecadadoEl.textContent = '--'; totalCartelasEl.textContent = '--';
+        } finally {
+            if (filtroAntigas) filtroAntigas.disabled = false;
         }
     }
 
@@ -64,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function preencherTabela(vendas) {
         tabelaCorpo.innerHTML = ''; // Limpa "Carregando..."
         if (!vendas || vendas.length === 0) {
-            tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Nenhuma venda registrada ainda.</td></tr>`;
+            tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Nenhuma venda encontrada no período selecionado.</td></tr>`;
             return;
         }
         
@@ -87,57 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // *** INÍCIO DA MODIFICAÇÃO: OUVINTE DO BOTÃO LIMPAR ***
-    if (btnLimparVendas) {
-        btnLimparVendas.addEventListener('click', async () => {
-            
-            // 1ª Confirmação
-            const confirm1 = confirm("TEM CERTEZA ABSOLUTA?\n\nEsta ação vai apagar TODO o histórico de vendas PERMANENTEMENTE.\n\nIsso não pode ser desfeito.");
-            if (!confirm1) {
-                return;
-            }
-            
-            // 2ª Confirmação (ainda mais segura)
-            const confirm2 = prompt("Esta é sua última chance. Para confirmar que deseja apagar todos os dados de vendas, digite 'APAGAR' em letras maiúsculas:");
-            if (confirm2 !== 'APAGAR') {
-                alert("Confirmação inválida. A ação foi cancelada.");
-                return;
-            }
-
-            // Desabilita o botão
-            btnLimparVendas.disabled = true;
-            btnLimparVendas.textContent = 'Apagando...';
-
-            try {
-                const response = await fetch('/admin/api/vendas/limpar', {
-                    method: 'POST',
-                    headers: { 
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json' 
-                    }
-                });
-
-                const result = await response.json();
-
-                if (response.ok && result.success) {
-                    alert(`Sucesso! ${result.changes} registros de vendas foram apagados.`);
-                    // Recarrega os dados da tabela (que agora estarão vazios)
-                    carregarRelatorio(); 
-                } else {
-                    throw new Error(result.message || "Erro desconhecido do servidor.");
-                }
-
-            } catch (error) {
-                console.error("Erro ao limpar vendas:", error);
-                alert(`Falha ao apagar: ${error.message}`);
-            } finally {
-                // Reabilita o botão
-                btnLimparVendas.disabled = false;
-                btnLimparVendas.textContent = 'Limpar Histórico';
-            }
-        });
-    }
-    // *** FIM DA MODIFICAÇÃO ***
+    if (filtroAntigas) filtroAntigas.addEventListener('change', carregarRelatorio);
 
     // Carrega o relatório ao iniciar a página
     carregarRelatorio();

@@ -954,7 +954,13 @@ app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
 });
 
 app.get('/admin/api/vendas', checkAdmin, async (req, res) => {
-    const vendas = await Venda.find().sort({ timestamp: -1 });
+    const periodo = req.query.periodo ?? 'todas';
+    if (!['todas', '30dias'].includes(periodo)) {
+        return res.status(400).json({ success: false, message: 'Período de vendas inválido.' });
+    }
+    const filtro = periodo === '30dias'
+        ? { timestamp: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } : {};
+    const vendas = await Venda.find(filtro).sort({ timestamp: -1 });
     const formatadas = vendas.map(v => ({
         ...v.toObject(),
         data_formatada: formatarDataBR(v.timestamp),
@@ -967,9 +973,9 @@ app.get('/admin/api/vendas', checkAdmin, async (req, res) => {
     res.json({ success: true, vendas: formatadas, totais: { faturamento_total: total, cartelas_total: qtd } });
 });
 
-app.post('/admin/api/vendas/limpar', checkAdmin, async (req, res) => {
-    const r = await Venda.deleteMany({});
-    res.json({ success: true, changes: r.deletedCount });
+app.post('/admin/api/vendas/limpar', checkAdmin, (req, res) => {
+    // Bloqueia também páginas antigas que ainda tentem apagar o histórico.
+    res.status(410).json({ success: false, message: 'A exclusão de vendas foi desativada. Atualize o painel e use o filtro para ocultar vendas antigas.' });
 });
 
 app.get('/admin/api/vencedores', checkAdmin, async (req, res) => {
