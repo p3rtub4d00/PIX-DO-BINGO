@@ -13,6 +13,7 @@ const { confirmarVendaPix } = require('./lib/confirmar-venda-pix');
 const { realizarVendaCambista } = require('./lib/venda-cambista');
 const { coletarVencedores, dividirPremio } = require('./lib/empates');
 const { intervaloDiaPortoVelho } = require('./lib/periodo-financeiro');
+const { congelarPrecoPix, conferirValorPagoPix } = require('./lib/preco-pix');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -60,6 +61,7 @@ const VendaSchema = new mongoose.Schema({
     telefone: String,
     quantidade_cartelas: { type: Number, required: true },
     valor_total: { type: Number, required: true },
+    preco_unitario: Number,
     tipo_venda: { type: String, required: true },
     cartelas_json: String,
     payment_id: String,
@@ -119,6 +121,9 @@ const PagamentoPendenteSchema = new mongoose.Schema({
     payment_id: { type: String, required: true, unique: true },
     socket_id: String,
     dados_compra_json: String,
+    preco_unitario_centavos: Number,
+    valor_total_centavos: Number,
+    quantidade_compra: Number,
     cambista_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Cambista' },
     timestamp: { type: Date, default: Date.now }
 });
@@ -319,6 +324,7 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                     const pendente = await PagamentoPendente.findOne({ payment_id: paymentId });
                     
                     if (pendente) {
+                        const compraConfirmada = conferirValorPagoPix(pendente, pag);
                         const novaVenda = await confirmarVendaPix({
                             paymentId, pendente, Venda, Comissao, PagamentoPendente,
                             criarDadosVenda: () => {
@@ -326,32 +332,29 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                                 const cambistaId = pendente.cambista_id;
                                 
                                 let cartelasGeradas = [];
-                                let valorTotal = 0;
+                                const valorTotal = compraConfirmada.valorTotal;
                                 let vendaData = {
                                     nome_jogador: dadosCompra.nome,
                                     telefone: dadosCompra.telefone,
-                                    quantidade_cartelas: dadosCompra.quantidade,
+                                    quantidade_cartelas: compraConfirmada.quantidade,
+                                    preco_unitario: compraConfirmada.precoUnitario,
                                     tipo_venda: 'Online',
                                     payment_id: paymentId,
                                     cambista_id: cambistaId
                                 };
 
                                 if (dadosCompra.tipo_compra === 'especial') {
-                                    const preco = parseFloat(PRECO_CARTELA_ESPECIAL_ATUAL);
-                                    valorTotal = dadosCompra.quantidade * preco;
                                     vendaData.tipo_sorteio = 'especial_agendado';
                                     vendaData.sorteio_id_especial = SORTEIO_ESPECIAL_DATAHORA;
                                     vendaData.sorteio_id = 0;
                                     
-                                    for(let i=0; i<dadosCompra.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
+                                    for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
                                 } else {
-                                    const preco = parseFloat(PRECO_CARTELA);
-                                    valorTotal = dadosCompra.quantidade * preco;
                                     let sorteioAlvo = (estadoJogo === "ESPERANDO") ? numeroDoSorteio : numeroDoSorteio + 1;
                                     vendaData.tipo_sorteio = 'regular';
                                     vendaData.sorteio_id = sorteioAlvo;
                                     
-                                    for(let i=0; i<dadosCompra.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(sorteioAlvo));
+                                    for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(sorteioAlvo));
                                 }
 
                                 vendaData.valor_total = valorTotal;
@@ -1901,8 +1904,8 @@ io.on('connection', async (socket) => {
 
         try {
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
-            const preco = parseFloat(PRECO_CARTELA);
-            const total = quantidade * preco;
+            const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA);
+            const total = precoSalvo.valor_total_centavos / 100;
             
             const payment = new Payment(mpClient);
             const body = {
@@ -1919,7 +1922,7 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar },
+                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar, ...precoSalvo },
                 { upsert: true }
             );
             
@@ -1938,8 +1941,8 @@ io.on('connection', async (socket) => {
 
         try {
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
-            const preco = parseFloat(PRECO_CARTELA_ESPECIAL_ATUAL);
-            const total = quantidade * preco;
+            const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA_ESPECIAL_ATUAL);
+            const total = precoSalvo.valor_total_centavos / 100;
             
             const payment = new Payment(mpClient);
             const body = {
@@ -1956,7 +1959,7 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar },
+                { socket_id: socket.id, dados_compra_json: JSON.stringify(dados), cambista_id: cambistaIdParaSalvar, ...precoSalvo },
                 { upsert: true }
             );
             
