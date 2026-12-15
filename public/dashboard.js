@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const socket = io();
+    let sorteioAtualId = null;
+    let ultimasConfigsPremios = null;
 
     // --- Seletores do DOM ---
     const sorteioIdHeaderEl = document.getElementById('dash-sorteio-id-header');
@@ -691,7 +693,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function atualizarPremios(configs, sorteioId) {
         if (!configs || !dashPremioLinhaEl || !dashPremioCheiaEl) return;
         
-        const isSpecial = sorteioId && sorteioId.toString().includes('T');
+        ultimasConfigsPremios = configs;
+        const isSpecial = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(String(sorteioId || ''));
         const parentLinha = dashPremioLinhaEl.closest('.info-item');
 
         if (isSpecial) {
@@ -784,6 +787,7 @@ document.addEventListener('DOMContentLoaded', () => {
     socket.on('estadoJogoUpdate', (data) => {
         console.log("Update de Estado:", data);
         if (data.sorteioId) sorteioAtualId = data.sorteioId;
+        atualizarPremios(ultimasConfigsPremios, sorteioAtualId);
         if(data.sorteioId && sorteioIdHeaderEl) sorteioIdHeaderEl.textContent = `BINGO DO PIX - SORTEIO #${data.sorteioId}`;
         atualizarEstadoVisual(data.estado);
         if (data.estado === 'ESPERANDO') ocultarResultadoFinal();
@@ -846,9 +850,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     socket.on('configAtualizada', (data) => {
-        const idAtual = sorteioIdHeaderEl ? sorteioIdHeaderEl.textContent : '';
-        atualizarPremios(data, idAtual);
+        atualizarPremios(data, sorteioAtualId);
         atualizarCardSorteioEspecial(data);
+        atualizarFaixaPromocional(data);
     });
 
     iniciarSlider();
