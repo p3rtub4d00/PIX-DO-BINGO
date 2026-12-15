@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pix-do-bingo-public-v27';
+const CACHE_NAME = 'pix-do-bingo-public-v28';
 const urlsToCache = [
   '/', '/index.html', '/espera.html', '/jogo.html', '/dashboard.html',
   '/style.css', '/jogo.css', '/dashboard.css',
@@ -85,3 +85,4 @@ self.addEventListener('fetch', event => {
     }
   })());
 });
+

@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'..','public/sw.js'),'utf8');
 const origin='https://pix-do-bingo.example';
-const current='pix-do-bingo-public-v27';
+const current=source.match(/const CACHE_NAME = '([^']+)'/)[1];
 function response(body='public',{status=200,headers={},type='basic',redirected=false}={}) {
     const r=new Response(body,{status,headers});
     Object.defineProperty(r,'type',{value:type});
@@ -142,3 +142,4 @@ test('servidor também impede cache HTTP das áreas privadas e preserva arquivos
     handler({path:'/style.css'},{set:(k,v)=>{headers[k]=v;}},()=>{});
     assert.equal(headers['Cache-Control'],undefined);
 });
+
