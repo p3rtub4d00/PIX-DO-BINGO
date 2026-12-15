@@ -60,9 +60,15 @@
                 </table>
             </div>
 
+            <nav class="admin-section-toolbar" aria-label="Páginas de vendas" style="margin-top:16px; gap:12px; flex-wrap:wrap;">
+                <button type="button" id="vendas-anterior" class="btn-comprar" style="width:auto;" disabled>Anterior</button>
+                <span id="vendas-pagina" role="status">Carregando...</span>
+                <button type="button" id="vendas-proxima" class="btn-comprar" style="width:auto;" disabled>Próxima</button>
+            </nav>
         </section>
     </main>
 
+    <script src="/admin/paginacao.js"></script>
     <script src="relatorios.js"></script>
 </body>
 

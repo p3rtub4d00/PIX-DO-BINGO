@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const tabelaCorpo = document.getElementById('tabela-comissoes-corpo');
     const totalPendenteEl = document.getElementById('total-comissoes-pendentes');
+    const paginador = window.criarPaginacaoAdmin('comissoes', carregarComissoes);
 
     // Função para formatar BRL
     function formatarBRL(valor) {
@@ -18,10 +19,11 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         
+        paginador.setCarregando(true);
         tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>`;
 
         try {
-            const response = await fetch('/admin/api/comissoes', {
+            const response = await fetch('/admin/api/comissoes?pagina=' + paginador.pagina, {
                 headers: { 'Accept': 'application/json' }
             });
 
@@ -43,13 +45,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 totalPendenteEl.textContent = formatarBRL(data.totalPendente);
                 // Preenche a tabela
                 preencherTabela(data.comissoes);
+                paginador.atualizar(data.paginacao);
             } else {
                 throw new Error(data.message || "Erro ao buscar dados.");
             }
 
         } catch (error) {
             console.error("Falha ao carregar comissões:", error);
+            paginador.falhou();
             tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; color: red; padding: 20px;">Erro ao carregar comissões: ${error.message}</td></tr>`;
+        } finally {
+            paginador.setCarregando(false);
         }
     }
 

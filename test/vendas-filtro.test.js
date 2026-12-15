@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { lerPagina, paginacaoAdmin } = require('../lib/paginacao-admin');
 const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const now = Date.parse('2026-12-15T15:00:00Z');
 const day = 86400000;
@@ -17,9 +18,14 @@ function fixture() {
     ];
     const original = JSON.stringify(docs);
     const record = (url, middleware, handler) => { assert.equal(middleware, auth); routes[url] = handler; };
-    const scope = { app: { get: record, post: record }, checkAdmin: auth,
+    const scope = { app: { get: record, post: record }, checkAdmin: auth, lerPagina, paginacaoAdmin,
         Date: class extends Date { static now() { return now; } }, formatarDataBR: date => date.toISOString(),
-        Venda: { find(query) { queries.push(query); return { sort() {
+        Venda: { async aggregate(pipeline) {
+            const query = pipeline[0].$match;
+            const selected = docs.filter(doc => !query.timestamp || doc.timestamp >= query.timestamp.$gte);
+            return [{ totalRegistros: selected.length, total: selected.reduce((sum, d) => sum + d.valor_total, 0),
+                qtd: selected.reduce((sum, d) => sum + d.quantidade_cartelas, 0) }];
+        }, find(query) { queries.push(query); return { sort() { return this; }, skip() { return this; }, limit() { return this; }, select() {
             return docs.filter(doc => !query.timestamp || doc.timestamp >= query.timestamp.$gte)
                 .map(doc => ({ ...doc, toObject() { return { ...doc }; } }));
         } }; }, deleteMany() { throw new Error('Exclusão não permitida'); } } };
@@ -76,18 +82,20 @@ test('painel alterna o filtro por consultas GET e permite voltar ao histórico c
         fetch: async (url, options) => {
             assert.equal(options.method, undefined); requests.push(url);
             return { ok: true, async json() { return { success: true, vendas: [],
-                totais: { faturamento_total: url.endsWith('30dias') ? 15 : 35, cartelas_total: url.endsWith('30dias') ? 3 : 7 } }; } };
+                totais: { faturamento_total: url.includes('periodo=30dias') ? 15 : 35, cartelas_total: url.includes('periodo=30dias') ? 3 : 7 },
+                paginacao: { pagina: 1, totalPaginas: 1, totalRegistros: 0, temAnterior: false, temProxima: false } }; } };
         } };
     const js = fs.readFileSync(path.join(__dirname, '..', 'public/admin/relatorios.js'), 'utf8');
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public/admin/paginacao.js'), 'utf8'), scope);
     vm.runInNewContext(js, scope);
     await new Promise(resolve => setImmediate(resolve));
     const checkbox = elements['ocultar-vendas-antigas'];
-    assert.ok(requests[0].endsWith('todas'));
+    assert.ok(requests[0].includes('periodo=todas'));
     checkbox.checked = true; await checkbox.change();
-    assert.ok(requests[1].endsWith('30dias')); assert.equal(elements['total-cartelas'].textContent, 3);
+    assert.ok(requests[1].includes('periodo=30dias')); assert.equal(elements['total-cartelas'].textContent, 3);
     assert.match(elements['vendas-periodo-info'].textContent, /últimos 30 dias/);
     checkbox.checked = false; await checkbox.change();
-    assert.ok(requests[2].endsWith('todas')); assert.equal(elements['total-cartelas'].textContent, 7);
+    assert.ok(requests[2].includes('periodo=todas')); assert.equal(elements['total-cartelas'].textContent, 7);
     assert.match(elements['vendas-periodo-info'].textContent, /todo o histórico/);
     assert.equal(checkbox.disabled, false);
 });

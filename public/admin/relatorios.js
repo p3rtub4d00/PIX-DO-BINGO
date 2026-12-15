@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabelaCorpo = document.getElementById('tabela-vendas-corpo');
     const filtroAntigas = document.getElementById('ocultar-vendas-antigas');
     const periodoInfo = document.getElementById('vendas-periodo-info');
+    const paginador = window.criarPaginacaoAdmin('vendas', carregarRelatorio);
 
     // Função para formatar BRL
     function formatarBRL(valor) {
@@ -22,11 +23,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         
         if (filtroAntigas) filtroAntigas.disabled = true;
+        paginador.setCarregando(true);
         // Limpa a tabela antes de carregar
         tabelaCorpo.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 20px;">Carregando dados...</td></tr>`;
 
         try {
-            const response = await fetch('/admin/api/vendas?periodo=' + (filtroAntigas?.checked ? '30dias' : 'todas'), {
+            const response = await fetch('/admin/api/vendas?periodo=' + (filtroAntigas?.checked ? '30dias' : 'todas') + '&pagina=' + paginador.pagina, {
                 headers: { 'Accept': 'application/json' }
             });
 
@@ -50,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 // Preenche a tabela
                 preencherTabela(data.vendas);
+                paginador.atualizar(data.paginacao);
                 if (periodoInfo) periodoInfo.textContent = (filtroAntigas?.checked
                     ? 'Exibindo os últimos 30 dias.' : 'Exibindo todo o histórico.') +
                     ' O filtro apenas oculta vendas da listagem; nenhum registro é apagado.';
@@ -59,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error("Falha ao carregar relatório:", error);
+            paginador.falhou();
             tabelaCorpo.innerHTML = '';
             const linha = document.createElement('tr');
             const celula = document.createElement('td');
@@ -67,6 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
             linha.appendChild(celula); tabelaCorpo.appendChild(linha);
             totalArrecadadoEl.textContent = '--'; totalCartelasEl.textContent = '--';
         } finally {
+            paginador.setCarregando(false);
             if (filtroAntigas) filtroAntigas.disabled = false;
         }
     }
@@ -98,7 +103,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (filtroAntigas) filtroAntigas.addEventListener('change', carregarRelatorio);
+    if (filtroAntigas) filtroAntigas.addEventListener('change', () => {
+        paginador.resetar(); return carregarRelatorio();
+    });
 
     // Carrega o relatório ao iniciar a página
     carregarRelatorio();

@@ -24,6 +24,7 @@ const { validarConfigEspecial } = require('./lib/validar-config-especial');
 const { comProtecaoEspecial, protegerEspecialVendido } = require('./lib/proteger-especial-vendido');
 const { confirmarComissaoPaga } = require('./lib/confirmar-comissao-paga');
 const { realizarRecarga } = require('./lib/realizar-recarga');
+const { lerPagina, paginacaoAdmin } = require('./lib/paginacao-admin');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -964,23 +965,37 @@ app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
 });
 
 app.get('/admin/api/vendas', checkAdmin, async (req, res) => {
+    try {
+    const paginaPedida = lerPagina(req.query);
     const periodo = req.query.periodo ?? 'todas';
     if (!['todas', '30dias'].includes(periodo)) {
         return res.status(400).json({ success: false, message: 'Período de vendas inválido.' });
     }
     const filtro = periodo === '30dias'
         ? { timestamp: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } } : {};
-    const vendas = await Venda.find(filtro).sort({ timestamp: -1 });
+    const [resumo] = await Venda.aggregate([
+        { $match: filtro },
+        { $group: { _id: null, totalRegistros: { $sum: 1 },
+            total: { $sum: '$valor_total' }, qtd: { $sum: '$quantidade_cartelas' } } }
+    ]);
+    const paginacao = paginacaoAdmin(paginaPedida, resumo?.totalRegistros || 0);
+    const vendas = await Venda.find(filtro).sort({ timestamp: -1, _id: -1 })
+        .skip((paginacao.pagina - 1) * paginacao.porPagina).limit(paginacao.porPagina)
+        .select('timestamp sorteio_id tipo_sorteio sorteio_id_especial nome_jogador telefone quantidade_cartelas valor_total tipo_venda');
     const formatadas = vendas.map(v => ({
         ...v.toObject(),
         data_formatada: formatarDataBR(v.timestamp),
         sorteio_id: v.tipo_sorteio === 'especial_agendado' ? v.sorteio_id_especial : v.sorteio_id
     }));
     
-    const total = vendas.reduce((acc, v) => acc + v.valor_total, 0);
-    const qtd = vendas.reduce((acc, v) => acc + v.quantidade_cartelas, 0);
+    const total = resumo?.total || 0;
+    const qtd = resumo?.qtd || 0;
     
-    res.json({ success: true, vendas: formatadas, totais: { faturamento_total: total, cartelas_total: qtd } });
+    res.json({ success: true, vendas: formatadas, totais: { faturamento_total: total, cartelas_total: qtd }, paginacao });
+    } catch (error) {
+        res.status(error.status === 400 ? 400 : 503).json({ success: false,
+            message: error.status === 400 ? error.message : 'Não foi possível carregar as vendas. Tente novamente.' });
+    }
 });
 
 app.post('/admin/api/vendas/limpar', checkAdmin, (req, res) => {
@@ -1044,10 +1059,19 @@ app.post('/admin/api/cambistas/adicionar-creditos', checkAdmin, async (req, res)
     }
 });
 app.get('/admin/api/comissoes', checkAdmin, async (req, res) => {
+    try {
+    const paginaPedida = lerPagina(req.query);
+    const [resumo] = await Comissao.aggregate([
+        { $group: { _id: null, totalRegistros: { $sum: 1 }, totalPendente: {
+            $sum: { $cond: [{ $eq: ['$status_pagamento', 'pendente'] }, '$valor_comissao', 0] }
+        } } }
+    ]);
+    const paginacao = paginacaoAdmin(paginaPedida, resumo?.totalRegistros || 0);
     const comissoes = await Comissao.find()
         .populate('cambista_id', 'usuario')
         .populate('venda_id', 'nome_jogador')
-        .sort({ timestamp: -1 });
+        .sort({ timestamp: -1, _id: -1 })
+        .skip((paginacao.pagina - 1) * paginacao.porPagina).limit(paginacao.porPagina);
         
     const formatadas = comissoes.map(c => ({
         id: c._id,
@@ -1059,12 +1083,11 @@ app.get('/admin/api/comissoes', checkAdmin, async (req, res) => {
         cambista_usuario: c.cambista_id ? c.cambista_id.usuario : 'Removido'
     }));
     
-    const pendentes = await Comissao.aggregate([
-        { $match: { status_pagamento: 'pendente' } },
-        { $group: { _id: null, total: { $sum: '$valor_comissao' } } }
-    ]);
-    
-    res.json({ success: true, comissoes: formatadas, totalPendente: pendentes[0] ? pendentes[0].total : 0 });
+    res.json({ success: true, comissoes: formatadas, totalPendente: resumo?.totalPendente || 0, paginacao });
+    } catch (error) {
+        res.status(error.status === 400 ? 400 : 503).json({ success: false,
+            message: error.status === 400 ? error.message : 'Não foi possível carregar as comissões. Tente novamente.' });
+    }
 });
 
 app.post('/admin/api/comissao/pagar', checkAdmin, async (req, res) => {
