@@ -50,7 +50,8 @@ function fixture(options = {}) {
         comProtecaoEspecial, protegerEspecialVendido, Venda: { async exists() { return false; } },
         PagamentoPendente: { async exists() { return false; } },
         SORTEIO_ESPECIAL_ATIVO: 'false', SORTEIO_ESPECIAL_DATAHORA: '', sorteioEspecialEmAndamento: false,
-        Config: { async findOneAndUpdate(query, update) { writes.push({ query, update }); }, async find() { return []; } },
+        Config: { async findOne() { return { valor: '1000.00' }; },
+            async findOneAndUpdate(query, update) { writes.push({ query, update }); }, async find() { return []; } },
         async carregarConfiguracoes() { reloads++; }, async expirarAnuncios() {}, setInterval() { intervals++; },
         io: { emit() { emits++; } }, ...options };
     vm.runInNewContext(source.slice(start, end), scope);
@@ -129,4 +130,22 @@ test('troca da data com venda ou Pix pendente impede toda a gravação do formul
         assert.equal(res.code, 400); assert.match(res.data.message, /vendidas ou cobranças Pix/);
         assert.equal(h.writes.length, 0); assert.equal(h.reloads, 0); assert.equal(h.emits, 0);
     }
+});
+
+test('alterar prêmio especial vendido ou com Pix pendente recusa todo o formulário', async () => {
+    for (const vendido of [true, false]) {
+        const h = fixture({ SORTEIO_ESPECIAL_DATAHORA: '2099-12-20T20:00',
+            Venda: { async exists() { return vendido; } },
+            PagamentoPendente: { async exists() { return !vendido; } } });
+        const res = await h.request({ premio_linha: 500, sorteio_especial_valor: 2000 });
+        assert.equal(res.code, 400); assert.match(res.data.message, /Mantenha o valor anunciado/);
+        assert.equal(h.writes.length, 0); assert.equal(h.reloads, 0); assert.equal(h.emits, 0);
+    }
+});
+
+test('manter prêmio especial permite salvar outros campos mesmo com vendas', async () => {
+    const h = fixture({ SORTEIO_ESPECIAL_DATAHORA: '2099-12-20T20:00', Venda: { async exists() { return true; } } });
+    const res = await h.request({ premio_linha: 100, sorteio_especial_valor: 1000 });
+    assert.equal(res.code, 200); assert.equal(h.writes.length, 2);
+    assert.equal(h.writes[1].update.valor, '1000.00');
 });

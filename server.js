@@ -910,7 +910,7 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
             ativo: SORTEIO_ESPECIAL_ATIVO, datahora: SORTEIO_ESPECIAL_DATAHORA,
             emAndamento: sorteioEspecialEmAndamento
         });
-        await protegerEspecialVendido({ dados, dataAtual: SORTEIO_ESPECIAL_DATAHORA, Venda, PagamentoPendente });
+        await protegerEspecialVendido({ dados, dataAtual: SORTEIO_ESPECIAL_DATAHORA, Venda, PagamentoPendente, Config });
         for (const [chave, valor] of Object.entries(dados)) {
             await Config.findOneAndUpdate({ chave }, { valor: String(valor) }, { upsert: true });
         }

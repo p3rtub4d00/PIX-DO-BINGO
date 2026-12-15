@@ -6,6 +6,7 @@ const original = '2099-12-20T20:00', nova = '2099-12-21T20:00';
 function fixture({ pendente = false, vendido = false } = {}) {
     const consultas = [];
     return { consultas, dataAtual: original, dados: { sorteio_especial_datahora: nova },
+        Config: { async findOne() { return { valor: '1000.00' }; } },
         PagamentoPendente: { async exists(query) { consultas.push(['pix', query]); return pendente; } },
         Venda: { async exists(query) { consultas.push(['venda', query]); return vendido; } } };
 }
@@ -64,4 +65,46 @@ test('troca da data aguarda cobrança em emissão e então bloqueia a alteraçã
     await assert.rejects(alteracao, { status: 400 }); assert.equal(verificou, true);
     // Uma falha não paralisa as operações seguintes.
     assert.equal(await comProtecaoEspecial(async () => 'ok'), 'ok');
+});
+
+test('vendas ou Pix vinculados impedem tanto aumentar quanto reduzir o prêmio', async () => {
+    for (const estado of [{ vendido: true }, { pendente: true }]) {
+        for (const valor of ['500.00', '2000.00', '0.00']) {
+            const h = fixture(estado);
+            await assert.rejects(protegerEspecialVendido({ ...h, dados: { sorteio_especial_valor: valor } }),
+                error => error.status === 400 && /Mantenha o valor anunciado/.test(error.message));
+        }
+    }
+});
+
+test('mesmo prêmio com outra formatação não bloqueia configurações', async () => {
+    for (const valor of [1000, '1000', '1000.00']) {
+        const h = fixture({ vendido: true });
+        await protegerEspecialVendido({ ...h, dados: { sorteio_especial_valor: valor } });
+        assert.equal(h.consultas.length, 0);
+    }
+});
+
+test('sorteio sem compras permite alterar prêmio e não modifica dados de entrada', async () => {
+    const h = fixture(), dados = { sorteio_especial_valor: '2500.50' };
+    await protegerEspecialVendido({ ...h, dados });
+    assert.equal(h.consultas.length, 2); assert.deepEqual(dados, { sorteio_especial_valor: '2500.50' });
+});
+
+test('falha ao ler prêmio atual impede a gravação', async () => {
+    const h = fixture(); h.Config.findOne = async () => { throw new Error('falha ao consultar prêmio'); };
+    await assert.rejects(protegerEspecialVendido({ ...h, dados: { sorteio_especial_valor: 2000 } }), /falha ao consultar prêmio/);
+    assert.equal(h.consultas.length, 0);
+});
+
+test('alteração do prêmio aguarda Pix em emissão e preserva o valor anunciado', async () => {
+    let liberar, iniciou, pendente = false;
+    const espera = new Promise(resolve => { liberar = resolve; });
+    const inicio = new Promise(resolve => { iniciou = resolve; });
+    const pix = comProtecaoEspecial(async () => { iniciou(); await espera; pendente = true; });
+    await inicio;
+    const h = fixture(); h.PagamentoPendente.exists = async () => pendente;
+    const alteracao = comProtecaoEspecial(() => protegerEspecialVendido({ ...h, dados: { sorteio_especial_valor: '2000.00' } }));
+    liberar(); await pix;
+    await assert.rejects(alteracao, { status: 400 });
 });
