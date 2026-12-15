@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { validarConfigValores } = require('../lib/validar-config-valores');
 const { validarConfigEspecial } = require('../lib/validar-config-especial');
+const { comProtecaoEspecial, protegerEspecialVendido } = require('../lib/proteger-especial-vendido');
 const campos = ['premio_linha', 'premio_cheia', 'preco_cartela', 'sorteio_especial_valor', 'sorteio_especial_preco_cartela'];
 
 test('cada valor monetário recusa negativos, vazio, null, tipos incorretos e mais de duas casas', () => {
@@ -40,16 +41,18 @@ test('normaliza dinheiro e preserva os demais campos, sem modificar o pedido ori
     assert.deepEqual(validarConfigValores({ premio_linha: 50 }), { premio_linha: '50.00' });
 });
 
-function fixture() {
+function fixture(options = {}) {
     let handler, writes = [], reloads = 0, emits = 0, intervals = 0;
     const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     const start = source.indexOf("app.post('/admin/premios-e-preco'");
     const end = source.indexOf("\napp.post('/admin/gerar-cartelas'", start);
     const scope = { app: { post(route, auth, fn) { handler = fn; } }, checkAdmin() {}, validarConfigValores, validarConfigEspecial,
+        comProtecaoEspecial, protegerEspecialVendido, Venda: { async exists() { return false; } },
+        PagamentoPendente: { async exists() { return false; } },
         SORTEIO_ESPECIAL_ATIVO: 'false', SORTEIO_ESPECIAL_DATAHORA: '', sorteioEspecialEmAndamento: false,
         Config: { async findOneAndUpdate(query, update) { writes.push({ query, update }); }, async find() { return []; } },
         async carregarConfiguracoes() { reloads++; }, async expirarAnuncios() {}, setInterval() { intervals++; },
-        io: { emit() { emits++; } } };
+        io: { emit() { emits++; } }, ...options };
     vm.runInNewContext(source.slice(start, end), scope);
     return { writes, get reloads() { return reloads; }, get emits() { return emits; }, get intervals() { return intervals; }, async request(body) {
         const res = { code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
@@ -113,5 +116,17 @@ test('ativar especial com data inválida recusa formulário antes de gravar qual
             sorteio_especial_ativo: 'true', sorteio_especial_datahora: data });
         assert.equal(res.code, 400); assert.equal(h.writes.length, 0);
         assert.equal(h.reloads, 0); assert.equal(h.emits, 0);
+    }
+});
+
+test('troca da data com venda ou Pix pendente impede toda a gravação do formulário', async () => {
+    for (const vendido of [true, false]) {
+        const h = fixture({ SORTEIO_ESPECIAL_DATAHORA: '2099-12-20T20:00',
+            Venda: { async exists() { return vendido; } },
+            PagamentoPendente: { async exists() { return !vendido; } } });
+        const res = await h.request({ premio_linha: 500, sorteio_especial_ativo: 'true',
+            sorteio_especial_datahora: '2099-12-21T20:00' });
+        assert.equal(res.code, 400); assert.match(res.data.message, /vendidas ou cobranças Pix/);
+        assert.equal(h.writes.length, 0); assert.equal(h.reloads, 0); assert.equal(h.emits, 0);
     }
 });

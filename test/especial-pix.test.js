@@ -78,6 +78,7 @@ test('repetição de venda especial já concluída não precisa adivinhar identi
 test('checkout captura identificador antes da API e ignora campo enviado pelo navegador',async()=>{
     const handlers={},saved=[],bodies=[];
     const ctx={
+        comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,
         socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
         process:{env:{BASE_URL:'https://example.test'}},mpClient:{},PRECO_CARTELA_ESPECIAL_ATUAL:'10.00',
         SORTEIO_ESPECIAL_DATAHORA:original,validarIdentificadorEspecial,congelarPrecoPix,
@@ -105,3 +106,4 @@ test('compras regulares mantêm o fluxo da rodada regular',async()=>{
     assert.equal(h.status,200);assert.equal(sale.tipo_sorteio,'regular');
     assert.equal(sale.sorteio_id,500);assert.equal(sale.sorteio_id_especial,undefined);
 });
+

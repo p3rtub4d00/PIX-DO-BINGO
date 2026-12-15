@@ -21,6 +21,7 @@ const { validarVendaManual } = require('./lib/validar-venda-manual');
 const { registrarVendaManual } = require('./lib/venda-manual-idempotente');
 const { validarConfigValores } = require('./lib/validar-config-valores');
 const { validarConfigEspecial } = require('./lib/validar-config-especial');
+const { comProtecaoEspecial, protegerEspecialVendido } = require('./lib/proteger-especial-vendido');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -904,10 +905,12 @@ app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
 
 app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     try {
+        await comProtecaoEspecial(async () => {
         const dados = validarConfigEspecial(validarConfigValores(req.body), {
             ativo: SORTEIO_ESPECIAL_ATIVO, datahora: SORTEIO_ESPECIAL_DATAHORA,
             emAndamento: sorteioEspecialEmAndamento
         });
+        await protegerEspecialVendido({ dados, dataAtual: SORTEIO_ESPECIAL_DATAHORA, Venda, PagamentoPendente });
         for (const [chave, valor] of Object.entries(dados)) {
             await Config.findOneAndUpdate({ chave }, { valor: String(valor) }, { upsert: true });
         }
@@ -919,6 +922,7 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
         io.emit('configAtualizada', map);
         
         res.json({ success: true });
+        });
     } catch (e) {
         res.status(e.status === 400 ? 400 : 500).json({ success: false, message: e.message });
     }
@@ -1980,6 +1984,7 @@ io.on('connection', async (socket) => {
         }
 
         try {
+            await comProtecaoEspecial(async () => {
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
             const especialOriginal = validarIdentificadorEspecial(SORTEIO_ESPECIAL_DATAHORA);
             const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA_ESPECIAL_ATUAL);
@@ -2007,6 +2012,7 @@ io.on('connection', async (socket) => {
             );
             
             cb({ success: true, qrCodeBase64: response.point_of_interaction.transaction_data.qr_code_base64, qrCodeCopiaCola: response.point_of_interaction.transaction_data.qr_code, paymentId: pid });
+            });
         } catch(e) { console.error(e); cb({success:false}); }
     });
     
