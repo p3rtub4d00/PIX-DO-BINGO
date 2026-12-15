@@ -2265,7 +2265,7 @@ async function recuperarPartidaSalva(salvo) {
     await expirarAnuncios().catch(e => console.error('Falha ao expirar anúncios:', e.message));
     // Um único agendamento por processo, independente de quantas vezes o painel salvar.
     setInterval(() => expirarAnuncios().catch(e => console.error('Falha ao expirar anúncios:', e.message)), 60000);
-    server.listen(PORTA, () => console.log(`Servidor Mongo rodando na porta ${PORTA}`));
+    server.listen(PORTA, '0.0.0.0', () => console.log(`Servidor Mongo rodando em 0.0.0.0:${PORTA}`));
 })().catch(e => {
     console.error('Falha ao recuperar partida; sorteio não iniciado:', e.message);
     process.exit(1);
