@@ -4,6 +4,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const { validarConfigValores } = require('../lib/validar-config-valores');
+const { validarConfigEspecial } = require('../lib/validar-config-especial');
 const campos = ['premio_linha', 'premio_cheia', 'preco_cartela', 'sorteio_especial_valor', 'sorteio_especial_preco_cartela'];
 
 test('cada valor monetário recusa negativos, vazio, null, tipos incorretos e mais de duas casas', () => {
@@ -44,7 +45,8 @@ function fixture() {
     const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     const start = source.indexOf("app.post('/admin/premios-e-preco'");
     const end = source.indexOf("\napp.post('/admin/gerar-cartelas'", start);
-    const scope = { app: { post(route, auth, fn) { handler = fn; } }, checkAdmin() {}, validarConfigValores,
+    const scope = { app: { post(route, auth, fn) { handler = fn; } }, checkAdmin() {}, validarConfigValores, validarConfigEspecial,
+        SORTEIO_ESPECIAL_ATIVO: 'false', SORTEIO_ESPECIAL_DATAHORA: '', sorteioEspecialEmAndamento: false,
         Config: { async findOneAndUpdate(query, update) { writes.push({ query, update }); }, async find() { return []; } },
         async carregarConfiguracoes() { reloads++; }, async expirarAnuncios() {}, setInterval() { intervals++; },
         io: { emit() { emits++; } } };
@@ -103,4 +105,13 @@ test('salvar configurações repetidamente não cria agendamentos de limpeza', a
     const h = fixture();
     for (let i = 0; i < 20; i++) assert.equal((await h.request({ premio_linha: 100 })).code, 200);
     assert.equal(h.intervals, 0); assert.equal(h.reloads, 20); assert.equal(h.emits, 20);
+});
+
+test('ativar especial com data inválida recusa formulário antes de gravar qualquer configuração', async () => {
+    for (const data of ['', 'invalida', '2020-02-30T20:00', '2020-01-01T12:00']) {
+        const h = fixture(); const res = await h.request({ premio_linha: 100,
+            sorteio_especial_ativo: 'true', sorteio_especial_datahora: data });
+        assert.equal(res.code, 400); assert.equal(h.writes.length, 0);
+        assert.equal(h.reloads, 0); assert.equal(h.emits, 0);
+    }
 });

@@ -20,6 +20,7 @@ const { iniciarSessaoAdmin } = require('./lib/login-admin');
 const { validarVendaManual } = require('./lib/validar-venda-manual');
 const { registrarVendaManual } = require('./lib/venda-manual-idempotente');
 const { validarConfigValores } = require('./lib/validar-config-valores');
+const { validarConfigEspecial } = require('./lib/validar-config-especial');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -903,7 +904,10 @@ app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
 
 app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     try {
-        const dados = validarConfigValores(req.body);
+        const dados = validarConfigEspecial(validarConfigValores(req.body), {
+            ativo: SORTEIO_ESPECIAL_ATIVO, datahora: SORTEIO_ESPECIAL_DATAHORA,
+            emAndamento: sorteioEspecialEmAndamento
+        });
         for (const [chave, valor] of Object.entries(dados)) {
             await Config.findOneAndUpdate({ chave }, { valor: String(valor) }, { upsert: true });
         }
