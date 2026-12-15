@@ -259,7 +259,7 @@ async function inicializarDados() {
 }
 
 // --- MIDDLEWARES ---
-app.use(session({
+const sessionMiddleware = session({
     secret: process.env.SESSION_SECRET || 'segredo_padrao_troque_isso',
     resave: false,
     saveUninitialized: false,
@@ -268,7 +268,9 @@ app.use(session({
         collectionName: 'sessions' 
     }),
     cookie: { maxAge: 1000 * 60 * 60 * 24 * 7 }
-}));
+});
+app.use(sessionMiddleware);
+io.engine.use(sessionMiddleware);
 
 // Webhook
 app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -1861,6 +1863,22 @@ async function terminarRodada(vencedor, socketId, { notificarVencedor = true } =
     io.emit('atualizarQuaseLa', []);
 }
 
+// Recarrega a sessão no banco em cada consulta para respeitar expiração e revogação.
+async function socketTemSessaoAdmin(socket) {
+    const request = socket.request;
+    if (typeof request?.session?.reload !== 'function') return false;
+    try {
+        await new Promise((resolve, reject) => {
+            request.session.reload(error => error ? reject(error) : resolve());
+        });
+        const sessao = request.session;
+        const expiraEm = new Date(sessao?.cookie?.expires).getTime();
+        return sessao?.isAdmin === true && Number.isFinite(expiraEm) && expiraEm > Date.now();
+    } catch (e) {
+        return false;
+    }
+}
+
 // IO Connection
 io.on('connection', async (socket) => {
     const idAtual = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
@@ -2083,10 +2101,17 @@ io.on('connection', async (socket) => {
     
     socket.on('getAdminStatus', async () => {
         try {
+            if (!await socketTemSessaoAdmin(socket)) {
+                socket.emit('adminStatusUpdate', { error: 'Acesso restrito. Entre com uma conta de administrador.' });
+                return;
+            }
             const statusData = await getAdminStatusData();
+            // Também impede resposta após expiração/revogação durante a consulta.
+            if (!await socketTemSessaoAdmin(socket) || !socket.connected) return;
             socket.emit('adminStatusUpdate', statusData);
         } catch (e) {
             console.error("Erro ao processar getAdminStatus:", e);
+            socket.emit('adminStatusUpdate', { error: 'Não foi possível consultar o status administrativo.' });
         }
     });
     
