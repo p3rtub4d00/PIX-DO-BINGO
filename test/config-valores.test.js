@@ -40,16 +40,16 @@ test('normaliza dinheiro e preserva os demais campos, sem modificar o pedido ori
 });
 
 function fixture() {
-    let handler, writes = [], reloads = 0, emits = 0;
+    let handler, writes = [], reloads = 0, emits = 0, intervals = 0;
     const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     const start = source.indexOf("app.post('/admin/premios-e-preco'");
     const end = source.indexOf("\napp.post('/admin/gerar-cartelas'", start);
     const scope = { app: { post(route, auth, fn) { handler = fn; } }, checkAdmin() {}, validarConfigValores,
         Config: { async findOneAndUpdate(query, update) { writes.push({ query, update }); }, async find() { return []; } },
-        async carregarConfiguracoes() { reloads++; }, async expirarAnuncios() {}, setInterval() {},
+        async carregarConfiguracoes() { reloads++; }, async expirarAnuncios() {}, setInterval() { intervals++; },
         io: { emit() { emits++; } } };
     vm.runInNewContext(source.slice(start, end), scope);
-    return { writes, get reloads() { return reloads; }, get emits() { return emits; }, async request(body) {
+    return { writes, get reloads() { return reloads; }, get emits() { return emits; }, get intervals() { return intervals; }, async request(body) {
         const res = { code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
         await handler({ body }, res); return res;
     } };
@@ -97,4 +97,10 @@ test('tempo válido é gravado como segundos inteiros sem alterar a configuraç�
     assert.equal(res.code, 200); assert.equal(h.writes[0].update.valor, '60');
     assert.equal(h.writes[1].update.valor, '80'); assert.equal(h.writes[2].update.valor, '150');
     assert.equal(h.reloads, 1); assert.equal(h.emits, 1);
+});
+
+test('salvar configurações repetidamente não cria agendamentos de limpeza', async () => {
+    const h = fixture();
+    for (let i = 0; i < 20; i++) assert.equal((await h.request({ premio_linha: 100 })).code, 200);
+    assert.equal(h.intervals, 0); assert.equal(h.reloads, 20); assert.equal(h.emits, 20);
 });

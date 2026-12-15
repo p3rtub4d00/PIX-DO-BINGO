@@ -908,8 +908,6 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
             await Config.findOneAndUpdate({ chave }, { valor: String(valor) }, { upsert: true });
         }
         await carregarConfiguracoes();
-    await expirarAnuncios();
-    setInterval(() => expirarAnuncios().catch(() => {}), 60000);
         
         const novasConfigs = await Config.find({});
         const map = {};
@@ -2219,6 +2217,9 @@ async function recuperarPartidaSalva(salvo) {
     const salvo = await GameState.findOne({ chave: 'estado_atual' });
     await recuperarPartidaSalva(salvo);
     jogoInicializado = true;
+    await expirarAnuncios().catch(e => console.error('Falha ao expirar anúncios:', e.message));
+    // Um único agendamento por processo, independente de quantas vezes o painel salvar.
+    setInterval(() => expirarAnuncios().catch(e => console.error('Falha ao expirar anúncios:', e.message)), 60000);
     server.listen(PORTA, () => console.log(`Servidor Mongo rodando na porta ${PORTA}`));
 })().catch(e => {
     console.error('Falha ao recuperar partida; sorteio não iniciado:', e.message);
