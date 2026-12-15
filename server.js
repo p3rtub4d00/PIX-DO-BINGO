@@ -176,7 +176,12 @@ const GameStateSchema = new mongoose.Schema({
     numeros_disponiveis: [Number],
     tempo_restante: Number,
     sorteio_especial_em_andamento: { type: Boolean, default: false },
-    data_inicio: { type: Date, default: Date.now }
+    data_inicio: { type: Date, default: Date.now },
+    sorteio_especial_id: String,
+    bots: { type: mongoose.Schema.Types.Mixed, default: {} },
+    premio_linha_forcado: mongoose.Schema.Types.Mixed,
+    sorteio_premio_linha_automatico: mongoose.Schema.Types.Mixed,
+    resultado_final: mongoose.Schema.Types.Mixed
 });
 const GameState = mongoose.model('GameState', GameStateSchema);
 
@@ -378,6 +383,7 @@ let numeroDoSorteio = 500;
 let PRECO_CARTELA_ESPECIAL_ATUAL = '10.00', SORTEIO_ESPECIAL_DATAHORA = '', SORTEIO_ESPECIAL_ATIVO = 'false';
 let sorteioEspecialEmAndamento = false;
 let resultadoFinalAtual = null;
+let jogoInicializado = false;
 let PROXIMO_ALVO_LINHA_GLOBAL = 250;
 
 async function carregarConfiguracoes() {
@@ -416,7 +422,12 @@ async function salvarEstadoJogo() {
                 numeros_sorteados: numerosSorteados,
                 numeros_disponiveis: numerosDisponiveis,
                 tempo_restante: tempoRestante,
-                sorteio_especial_em_andamento: sorteioEspecialEmAndamento
+                sorteio_especial_em_andamento: sorteioEspecialEmAndamento,
+                sorteio_especial_id: SORTEIO_ESPECIAL_DATAHORA,
+                bots: Object.fromEntries(Object.entries(jogadores).filter(([, jogador]) => jogador.isBot)),
+                premio_linha_forcado: premioLinhaForcado,
+                sorteio_premio_linha_automatico: sorteioComPremioLinhaAutomatico,
+                resultado_final: resultadoFinalAtual
             },
             { upsert: true }
         );
@@ -1517,6 +1528,7 @@ async function getAdminStatusData() {
 
 // Loop Principal
 setInterval(() => {
+    if (!jogoInicializado) return;
     verificarSorteioEspecial();
     if (estadoJogo === "ESPERANDO" && !sorteioEspecialEmAndamento) {
         tempoRestante--;
@@ -1762,6 +1774,8 @@ async function sortearNumero() {
                         exibirAte: Date.now() + duracaoTelaFinalMs,
                         duracaoSegundos: Math.round(duracaoTelaFinalMs / 1000)
                     };
+
+                    await salvarEstadoJogo(); // Inclui o resultado e o prazo da tela final.
 
                     const dadosVencedor = {
                         nome: jog.nome,
@@ -2089,38 +2103,72 @@ io.on('connection', async (socket) => {
     });
 });
 
+// Recupera primeiro as vendas; nenhum número é sorteado durante esta etapa.
+async function recuperarPartidaSalva(salvo) {
+    if (!salvo || !salvo.estado) return;
+    const estadosValidos = ['ESPERANDO', 'JOGANDO_LINHA', 'JOGANDO_CHEIA', 'ANUNCIANDO_VENCEDOR'];
+    if (!estadosValidos.includes(salvo.estado)) throw new Error('Estado salvo desconhecido.');
+
+    const especial = Boolean(salvo.sorteio_especial_em_andamento);
+    const especialId = salvo.sorteio_especial_id || SORTEIO_ESPECIAL_DATAHORA;
+    if (especial && !especialId) throw new Error('Identificador do sorteio especial ausente.');
+    const sorteioId = especial ? especialId : salvo.numero_sorteio;
+    const filtro = especial
+        ? { tipo_sorteio: 'especial_agendado', sorteio_id_especial: especialId }
+        : { tipo_sorteio: 'regular', sorteio_id: salvo.numero_sorteio };
+    const vendas = await Venda.find(filtro);
+    const recuperados = {};
+    for (const venda of vendas) {
+        const cartelas = lerCartelasDaVenda(venda);
+        if (!cartelas.length || cartelas.some(c => !c || String(c.s_id) !== String(sorteioId))) {
+            throw new Error(`Cartelas inválidas na recuperação da venda ${venda._id}.`);
+        }
+        recuperados[`db_${venda._id}`] = {
+            vendaId: String(venda._id), nome: venda.nome_jogador,
+            telefone: venda.telefone, isManual: true, cartelas
+        };
+    }
+    // Restaura os mesmos bots e cartelas, sem gerar novos participantes.
+    for (const [id, bot] of Object.entries(salvo.bots || {})) {
+        if (bot && bot.isBot && id.startsWith('bot_')) recuperados[id] = bot;
+    }
+
+    jogadores = recuperados;
+    estadoJogo = salvo.estado;
+    numeroDoSorteio = salvo.numero_sorteio;
+    numerosSorteados = salvo.numeros_sorteados || [];
+    numerosDisponiveis = salvo.numeros_disponiveis ||
+        Array.from({ length: 75 }, (_, i) => i + 1).filter(n => !numerosSorteados.includes(n));
+    tempoRestante = salvo.tempo_restante ?? DURACAO_ESPERA_ATUAL;
+    sorteioEspecialEmAndamento = especial;
+    if (especial) SORTEIO_ESPECIAL_DATAHORA = especialId;
+    premioLinhaForcado = salvo.premio_linha_forcado || null;
+    sorteioComPremioLinhaAutomatico = salvo.sorteio_premio_linha_automatico ?? null;
+    resultadoFinalAtual = salvo.resultado_final || null;
+
+    if (intervaloSorteio) clearInterval(intervaloSorteio);
+    intervaloSorteio = null;
+    if (estadoJogo === 'JOGANDO_LINHA' || estadoJogo === 'JOGANDO_CHEIA') {
+        intervaloSorteio = setInterval(sortearNumero, TEMPO_ENTRE_NUMEROS);
+    } else if (estadoJogo === 'ANUNCIANDO_VENCEDOR') {
+        const restante = Math.max(0, (Number(resultadoFinalAtual?.exibirAte) || 0) - Date.now());
+        setTimeout(() => {
+            // A premiação já foi registrada antes do reinício; não a registra novamente.
+            terminarRodada(resultadoFinalAtual?.vencedor || {}, null, { notificarVencedor: false });
+        }, restante);
+    }
+    console.log(`Partida recuperada: ${vendas.length} vendas, ${numerosSorteados.length} números preservados.`);
+}
+
 // Inicialização
 (async () => {
     await inicializarDados();
     await carregarConfiguracoes();
-
-    // --- LÓGICA DE RECUPERAÇÃO APÓS CRASH/RESTART ---
-    try {
-        const salvo = await GameState.findOne({ chave: 'estado_atual' });
-        // Se existe um estado salvo e não é 'ESPERANDO' (ou seja, caiu no meio do jogo)
-        if (salvo && salvo.estado && salvo.estado !== 'ESPERANDO') {
-            console.log("⚠️ RECUPERANDO JOGO APÓS REINICIALIZAÇÃO DO SERVIDOR...");
-            
-            estadoJogo = salvo.estado;
-            numeroDoSorteio = salvo.numero_sorteio;
-            numerosSorteados = salvo.numeros_sorteados || [];
-            numerosDisponiveis = salvo.numeros_disponiveis || [];
-            tempoRestante = salvo.tempo_restante;
-            sorteioEspecialEmAndamento = salvo.sorteio_especial_em_andamento || false;
-
-            // Se estava jogando, retoma o loop de sorteio
-            if (estadoJogo.includes('JOGANDO')) {
-                if(intervaloSorteio) clearInterval(intervaloSorteio);
-                intervaloSorteio = setInterval(sortearNumero, TEMPO_ENTRE_NUMEROS);
-                console.log(`✅ Jogo recuperado! ${numerosSorteados.length} números já sorteados.`);
-            }
-        } else {
-            // Se estava esperando ou não tinha jogo, limpa o estado para garantir
-            await GameState.deleteOne({ chave: 'estado_atual' });
-        }
-    } catch(e) {
-        console.error("Erro ao tentar recuperar estado do jogo:", e);
-    }
-
+    const salvo = await GameState.findOne({ chave: 'estado_atual' });
+    await recuperarPartidaSalva(salvo);
+    jogoInicializado = true;
     server.listen(PORTA, () => console.log(`Servidor Mongo rodando na porta ${PORTA}`));
-})();
+})().catch(e => {
+    console.error('Falha ao recuperar partida; sorteio não iniciado:', e.message);
+    process.exit(1);
+});

@@ -11,7 +11,7 @@ function section(start, end) {
 }
 const loadSales = section('        vendasDoSorteio.forEach(venda => {', '        console.log(`${vendasDoSorteio.length}');
 const registration = section("    socket.on('registerPlayer',", "    socket.on('getAdminStatus'");
-const disconnection = section("    socket.on('disconnect',", '// Inicialização').replace(/\}\);\s*$/, '');
+const disconnection = section("    socket.on('disconnect',", '// Recupera primeiro').replace(/\}\);\s*$/, '');
 const sale = (id, phone = '69999999999') => ({ _id: id, telefone: phone, nome_jogador: 'Comprador',
     sorteio_id: 500, tipo_sorteio: 'regular',
     cartelas_json: JSON.stringify([{ c_id: 'card-' + id, s_id: 500, data: [[1]] }]) });
