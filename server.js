@@ -29,6 +29,7 @@ const { filtroBuscaVendas } = require('./lib/busca-vendas');
 const { consultarCartelasManuais } = require('./lib/consultar-cartelas-manuais');
 const { hashAcesso, podeAcessarVenda, filtroAcesso, telefoneAcesso, filtroTelefone } = require('./lib/acesso-cartelas');
 const { segredoSessao, prepararAdmin } = require('./lib/credenciais-seguras');
+const { criarLimiteAcesso } = require('./lib/limite-acesso');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -149,6 +150,9 @@ const PagamentoPendenteSchema = new mongoose.Schema({
     timestamp: { type: Date, default: Date.now }
 });
 const PagamentoPendente = mongoose.model('PagamentoPendente', PagamentoPendenteSchema);
+const LimiteAcesso = mongoose.model('LimiteAcesso', new mongoose.Schema({
+    _id: String, total: Number, expira_em: { type: Date, expires: 0 }
+}), 'pix_bingo_limites_acesso');
 const SolicitacaoAcesso = mongoose.model('SolicitacaoAcesso', new mongoose.Schema({
     telefone: String, token_hash: String, estado: String,
     expira_em: { type: Date, expires: 0 }, criado_em: { type: Date, default: Date.now }
@@ -225,6 +229,10 @@ const GameState = mongoose.model('GameState', GameStateSchema);
 
 // --- CONFIGURAÇÃO INICIAL DO SERVIDOR ---
 const app = express();
+app.set('trust proxy', 1);
+const limitarLogin = criarLimiteAcesso({ Model: LimiteAcesso, namespace: 'login', obterConta: req => req.body?.usuario });
+const limitarRecuperacao = criarLimiteAcesso({ Model: LimiteAcesso, namespace: 'recuperacao',
+    obterConta: req => req.body?.telefone, maxIP: 20, maxConta: 3, janelaMs: 60 * 60 * 1000 });
 const server = http.createServer(app);
 const io = new Server(server);
 const PORTA = process.env.PORT || 3000;
@@ -875,7 +883,9 @@ app.delete('/admin/ads/:id', checkAdmin, async (req, res) => {
 app.get('/admin/logout', sairAdmin);
 app.post('/admin/logout', sairAdmin);
 
-app.post('/admin/login', async (req, res) => {
+app.post('/admin/login', limitarLogin, async (req, res) => {
+    if (typeof req.body?.usuario !== 'string' || typeof req.body?.senha !== 'string' ||
+        req.body.usuario.length > 100 || req.body.senha.length > 200) return res.status(401).json({ success: false, message: 'Credenciais inválidas' });
     const { usuario, senha } = req.body;
     try {
         const admin = await Admin.findOne({ usuario });
@@ -902,7 +912,7 @@ function checkAdmin(req, res, next) {
 
 app.get('/admin/session', checkAdmin, (req, res) => res.json({ success: true }));
 
-app.post('/api/acesso/solicitar', async (req, res) => {
+app.post('/api/acesso/solicitar', limitarRecuperacao, async (req, res) => {
     try {
         const token_hash = hashAcesso(req.body?.acessoToken), telefone = telefoneAcesso(req.body?.telefone);
         if (!token_hash) return res.status(400).json({ success: false, message: 'Atualize a página para solicitar acesso.' });
@@ -1152,7 +1162,9 @@ app.get('/cambista/login', (req, res) => res.sendFile(path.join(__dirname, 'publ
 app.get('/cambista/login.html', (req, res) => res.sendFile(path.join(__dirname, 'public', 'cambista', 'login.html')));
 app.use('/cambista', express.static(path.join(__dirname, 'public', 'cambista')));
 
-app.post('/cambista/login', async (req, res) => {
+app.post('/cambista/login', limitarLogin, async (req, res) => {
+    if (typeof req.body?.usuario !== 'string' || typeof req.body?.senha !== 'string' ||
+        req.body.usuario.length > 100 || req.body.senha.length > 200) return res.status(401).json({ success: false, message: 'Credenciais inválidas' });
     const { usuario, senha } = req.body;
     try {
         const cambista = await Cambista.findOne({ usuario, ativo: true });
