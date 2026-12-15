@@ -15,6 +15,7 @@ const { coletarVencedores, dividirPremio } = require('./lib/empates');
 const { intervaloDiaPortoVelho } = require('./lib/periodo-financeiro');
 const { congelarPrecoPix, conferirValorPagoPix } = require('./lib/preco-pix');
 const { validarIdentificadorEspecial, identificarEspecialPago } = require('./lib/especial-pix');
+const { sairAdmin } = require('./lib/logout-admin');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -857,6 +858,9 @@ app.delete('/admin/ads/:id', checkAdmin, async (req, res) => {
 });
 
 // --- ROTAS ADMIN ---
+app.get('/admin/logout', sairAdmin);
+app.post('/admin/logout', sairAdmin);
+
 app.post('/admin/login', async (req, res) => {
     const { usuario, senha } = req.body;
     try {
