@@ -16,6 +16,7 @@ const { intervaloDiaPortoVelho } = require('./lib/periodo-financeiro');
 const { congelarPrecoPix, conferirValorPagoPix } = require('./lib/preco-pix');
 const { validarIdentificadorEspecial, identificarEspecialPago } = require('./lib/especial-pix');
 const { sairAdmin } = require('./lib/logout-admin');
+const { iniciarSessaoAdmin } = require('./lib/login-admin');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -866,9 +867,7 @@ app.post('/admin/login', async (req, res) => {
     try {
         const admin = await Admin.findOne({ usuario });
         if (admin && await bcrypt.compare(senha, admin.senha)) {
-            req.session.isAdmin = true;
-            req.session.usuario = usuario;
-            res.json({ success: true });
+            iniciarSessaoAdmin(req, res, usuario);
         } else {
             res.status(401).json({ success: false, message: 'Credenciais inválidas' });
         }
@@ -887,6 +886,8 @@ function checkAdmin(req, res, next) {
     }
     return res.redirect('/admin/login.html');
 }
+
+app.get('/admin/session', checkAdmin, (req, res) => res.json({ success: true }));
 
 app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     const configs = await Config.find({});
@@ -2213,3 +2214,4 @@ async function recuperarPartidaSalva(salvo) {
     console.error('Falha ao recuperar partida; sorteio não iniciado:', e.message);
     process.exit(1);
 });
+
