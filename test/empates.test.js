@@ -130,12 +130,24 @@ test('falha ao gravar não anuncia ganhadores nem encerra premiação',async()=>
     assert.equal(h.events.some(e=>e.event.includes('Ganhou')),false);
     assert.equal(h.ctx.sorteioEmProcessamento,false);
 });
-test('linha sem prêmio não registra vencedor e bots não disputam linha liberada',async()=>{
+test('bot disputa linha aberta e fica fora da reservada',async()=>{
     const h=fixture({phase:'JOGANDO_LINHA',players:{bot:{...player('bot',[card('bot',500,true)]),isBot:true}}});
-    await h.ctx.sortearNumero(); assert.equal(h.records.size,0);
+    await h.ctx.sortearNumero(); assert.equal(h.records.size,1);
     const sem=fixture({phase:'JOGANDO_LINHA',players:{real:player('a',[card('a',500,true)])}});
-    sem.ctx.ofertaRodada=()=>({linha:0,cheia:100});
-    await sem.ctx.sortearNumero(); assert.equal(sem.records.size,0);
+    sem.ctx.jogadores.bot=h.ctx.jogadores.bot;
+    sem.ctx.ofertaRodada=()=>({linha:100,cheia:100,reservada:true});
+    await sem.ctx.sortearNumero(); assert.equal(sem.records.size,1);
+    assert.equal([...sem.records.values()][0].nome,'a');
+    const aberta=fixture({phase:'JOGANDO_LINHA',players:sem.ctx.jogadores});
+    await aberta.ctx.sortearNumero();
+    assert.deepEqual([...aberta.records.values()].map(r=>r.valor_premio),[50,50]);
+});
+test('linha horizontal, vertical e ambas as diagonais com centro livre',()=>{
+    const {checarVencedorLinha}=fixture().ctx;
+    for(const nums of [[1,2,3,4,5],[2,7,12,17,22],[1,7,19,25],[5,9,17,21]]){
+        assert.equal(checarVencedorLinha(card('a',500,true),nums.slice(1)),false);
+        assert.equal(checarVencedorLinha(card('a',500,true),nums),true);
+    }
 });
 test('prêmio mantém soma exata mesmo com 101 cartelas e poucos centavos',()=>{
     for(const total of [0.01,1,100,999.99]) {

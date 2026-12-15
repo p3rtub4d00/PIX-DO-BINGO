@@ -1,6 +1,17 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {criarGestorMeta}=require('../lib/meta-linha');
+test('meta configurada reserva apenas a próxima linha e preserva os valores',async()=>{
+    const b=banco(), g=b.gestor();
+    await g.inicializar([100],70,300);
+    b.add({tipo_sorteio:'regular',sorteio_id:100,valor_total:199.99});
+    const aberta=await g.preparar(101,200,70,300);
+    b.add({tipo_sorteio:'regular',sorteio_id:101,valor_total:0.01});
+    const exclusiva=await g.preparar(102,200,70,300);
+    const seguinte=await g.preparar(103,200,70,300);
+    assert.deepEqual([aberta,exclusiva,seguinte].map(o=>[o.linha,o.cheia,o.metaCentavos]),
+        [[70,300,0],[70,300,20000],[70,300,0]]);
+});
 function banco() {
     let dados={controle:{},ofertas:{},vendas:[{tipo_sorteio:'regular',sorteio_id:99,valor_total:1000}]},fila=Promise.resolve(),falhar=false;
     const estado=session=>session?session.dados:dados;
@@ -58,5 +69,5 @@ test('prêmio e preço da combinação ficam congelados na rodada após reiníci
  assert.equal(o.preco,0.25);assert.equal(o.linha,50);assert.equal(o.cheia,100);
  const repetida=await b.gestor().preparar(101,400,100,250,{preco:0.5,nome:'Outro',perfil:'x'});
  assert.equal(repetida.preco,0.25);assert.equal(repetida.perfil,'p');assert.equal(repetida.cheia,100);
- const semMeta=await g.preparar(102,400,100,250,{preco:0.5});assert.equal(semMeta.linha,0);assert.equal(semMeta.preco,0.5);assert.equal(semMeta.linha_programada,100);
+ const semMeta=await g.preparar(102,400,100,250,{preco:0.5});assert.equal(semMeta.linha,100);assert.equal(semMeta.metaCentavos,0);assert.equal(semMeta.preco,0.5);assert.equal(semMeta.linha_programada,100);
 });

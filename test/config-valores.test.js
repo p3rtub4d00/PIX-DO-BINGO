@@ -18,11 +18,11 @@ test('cada valor monetário recusa negativos, vazio, null, tipos incorretos e ma
 });
 
 test('preços exigem pelo menos um centavo e prêmios continuam aceitando zero', () => {
-    for (const campo of ['preco_cartela', 'sorteio_especial_preco_cartela']) {
+    for (const campo of ['premio_linha', 'preco_cartela', 'sorteio_especial_preco_cartela']) {
         assert.throws(() => validarConfigValores({ [campo]: 0 }), { status: 400 });
         assert.equal(validarConfigValores({ [campo]: 0.01 })[campo], '0.01');
     }
-    for (const campo of ['premio_linha', 'premio_cheia', 'sorteio_especial_valor']) {
+    for (const campo of ['premio_cheia', 'sorteio_especial_valor']) {
         assert.equal(validarConfigValores({ [campo]: 0 })[campo], '0.00');
     }
 });

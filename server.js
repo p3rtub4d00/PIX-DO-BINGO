@@ -434,6 +434,11 @@ let PROXIMO_ALVO_LINHA_GLOBAL = 250;
 let programacaoPremios = PADRAO;
 const ofertasLinha = new Map();
 const gestorMeta = criarGestorMeta({ mongoose, Venda, Controle: ControleLinha, Oferta: OfertaLinha });
+function registrarOferta(id, oferta) {
+    if (!(oferta.linha > 0)) oferta.linha = oferta.linha_programada > 0 ? oferta.linha_programada : Number(PREMIO_LINHA);
+    oferta.reservada = oferta.metaCentavos > 0 && !oferta.devolvida;
+    ofertasLinha.set(String(id), oferta);
+}
 function ofertaRodada(id) {
     const oferta = ofertasLinha.get(String(id));
     if (!oferta) throw new Error('Oferta da rodada indisponível. Tente novamente.');
@@ -441,7 +446,7 @@ function ofertaRodada(id) {
 }
 function gerarCartelaRegular(id) {
     const o = ofertaRodada(id);
-    return { ...gerarDadosCartela(id), premio_linha: o.linha, premio_cheia: o.cheia };
+    return { ...gerarDadosCartela(id), linha_reservada: o.reservada, premio_linha: o.linha, premio_cheia: o.cheia };
 }
 function precoRodada() { return Number(ofertaRodada(rodadaVenda()).preco ?? PRECO_CARTELA); }
 function mesmaCotacao(a, b) {
@@ -455,7 +460,7 @@ function configsPublicas(map) {
         publicas[chave] = map[chave];
     }
     const venda = ofertaRodada(rodadaVenda()), atual = ofertaRodada(numeroDoSorteio);
-    return { ...publicas, premio_linha: String(venda.linha), premio_cheia: String(venda.cheia), preco_cartela: String(venda.preco ?? PRECO_CARTELA),
+    return { ...publicas, linha_reservada: Boolean(venda.reservada), premio_linha: String(venda.linha), premio_cheia: String(venda.cheia), preco_cartela: String(venda.preco ?? PRECO_CARTELA),
         rodada_oferta: rodadaVenda(), premio_linha_atual: String(atual.linha), premio_cheia_atual: String(atual.cheia) };
 }
 async function emitirOfertas() {
@@ -465,7 +470,7 @@ async function emitirOfertas() {
 async function prepararOferta(id) {
     const c = escolherConfiguracao(programacaoPremios, { linha:Number(PREMIO_LINHA), cheia:Number(PREMIO_CHEIA), preco:Number(PRECO_CARTELA) });
     const oferta = await gestorMeta.preparar(id, PROXIMO_ALVO_LINHA_GLOBAL, c.linha, c.cheia, c);
-    ofertasLinha.set(String(id), oferta);
+    registrarOferta(id, oferta);
     await encaminharComprasAguardando(id, oferta);
 }
 async function encaminharComprasAguardando(id, oferta) {
@@ -485,7 +490,7 @@ async function carregarConfiguracoes() {
         const map = {};
         configs.forEach(c => map[c.chave] = c.valor);
 
-        PREMIO_LINHA = map.premio_linha || '100.00';
+        PREMIO_LINHA = Number(map.premio_linha) > 0 ? map.premio_linha : '100.00';
         PREMIO_CHEIA = map.premio_cheia || '500.00';
         PRECO_CARTELA = map.preco_cartela || '5.00';
         programacaoPremios = map.programacao_premios ? validarProgramacao(JSON.parse(map.programacao_premios)) : PADRAO;
@@ -537,7 +542,7 @@ app.get('/dashboard-real', (req, res) => res.sendFile(path.join(__dirname, 'publ
 app.get('/anuncie', (req, res) => res.sendFile(path.join(__dirname, 'public', 'anuncie.html')));
 app.get('/api/oferta-regular', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ rodada: rodadaVenda(), linha: ofertaRodada(rodadaVenda()).linha, cheia: ofertaRodada(rodadaVenda()).cheia, preco: precoRodada() });
+    res.json({ rodada: rodadaVenda(), reservada: ofertaRodada(rodadaVenda()).reservada, linha: ofertaRodada(rodadaVenda()).linha, cheia: ofertaRodada(rodadaVenda()).cheia, preco: precoRodada() });
 });
 app.get('/ping', (req, res) => res.send('pong'));
 
@@ -1272,7 +1277,7 @@ app.get('/cambista/painel.html', checkCambista, (req, res) => res.sendFile(path.
 app.get('/cambista/meu-status', checkCambista, async (req, res) => {
     const c = await Cambista.findById(req.session.cambistaId);
     const o = ofertaRodada(rodadaVenda());
-    res.json({ success: true, usuario: c.usuario, saldo: c.saldo_creditos, precoCartela: precoRodada(), oferta: { linha: o.linha, cheia: o.cheia, preco: precoRodada() } });
+    res.json({ success: true, usuario: c.usuario, saldo: c.saldo_creditos, precoCartela: precoRodada(), oferta: { reservada: o.reservada, linha: o.linha, cheia: o.cheia, preco: precoRodada() } });
 });
 
 app.post('/cambista/gerar-cartelas', checkCambista, async (req, res) => {
@@ -1560,8 +1565,11 @@ setInterval(async () => {
             try {
                 await comProtecaoRegular(async () => {
                 await gestorMeta.devolverSemVendas(numeroDoSorteio);
+                if (ofertaRodada(numeroDoSorteio).reservada) {
+                    registrarOferta(numeroDoSorteio, await OfertaLinha.findById(String(numeroDoSorteio)).lean());
+                }
                 await prepararOferta(numeroDoSorteio + 1);
-                estadoJogo = ofertaRodada(numeroDoSorteio).linha > 0 ? 'JOGANDO_LINHA' : 'JOGANDO_CHEIA';
+                estadoJogo = 'JOGANDO_LINHA';
                 await emitirOfertas();
                 io.emit('iniciarJogo');
                 await iniciarNovaRodada();
@@ -1607,7 +1615,7 @@ async function iniciarSorteioEspecial() {
     for(let i=0; i<nBots; i++) {
         const bC = [];
         for(let k=0; k<3; k++) bC.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
-        jogadores[`bot_${gerarIdUnico()}`] = { nome: escolherNomeBot(), isBot: true, cartelas: bC };
+        jogadores[`bot_${gerarIdUnico()}`] = { nome: `[BOT] ${i + 1}`, isBot: true, cartelas: bC };
     }
     
     // SALVA O ESTADO
@@ -1679,7 +1687,7 @@ async function iniciarNovaRodada() {
         const qtdCartelasBot = gerarNumerosAleatorios(1, MIN_CARTELAS_POR_BOT, MAX_CARTELAS_POR_BOT)[0] || MIN_CARTELAS_POR_BOT;
         for(let k=0; k<qtdCartelasBot; k++) bC.push(gerarDadosCartela(numeroDoSorteio));
 
-        jogadores[`bot_${gerarIdUnico()}`] = { nome: escolherNomeBot(), isBot: true, cartelas: bC };
+        jogadores[`bot_${gerarIdUnico()}`] = { nome: `[BOT] ${i + 1}`, isBot: true, cartelas: bC };
     }
 
     // SALVA O ESTADO
@@ -1729,8 +1737,8 @@ async function sortearNumero() {
     
     if (estadoJogo === 'JOGANDO_LINHA') {
         const premioDaRodada = ofertaRodada(idSorteio).linha;
-        const reais = Object.fromEntries(Object.entries(jogadores).filter(([,j]) => !j.isBot));
-        const vencedores = premioDaRodada > 0 ? coletarVencedores(reais, idSorteio,
+        const elegiveis = !ofertaRodada(idSorteio).reservada ? jogadores : Object.fromEntries(Object.entries(jogadores).filter(([,j]) => !j.isBot));
+        const vencedores = premioDaRodada > 0 ? coletarVencedores(elegiveis, idSorteio,
             cartela => checarVencedorLinha(cartela, numerosSorteados)) : [];
         if (vencedores.length) {
             await premiarCartelasEmpatadas(idSorteio, 'Linha', vencedores, premioDaRodada);
@@ -2203,7 +2211,10 @@ async function recuperarPartidaSalva(salvo) {
     }
     // Restaura os mesmos bots e cartelas, sem gerar novos participantes.
     for (const [id, bot] of Object.entries(salvo.bots || {})) {
-        if (bot && bot.isBot && id.startsWith('bot_')) recuperados[id] = bot;
+        if (bot && bot.isBot && id.startsWith('bot_')) {
+            if (!bot.nome?.startsWith('[BOT] ')) bot.nome = `[BOT] ${id.slice(4)}`;
+            recuperados[id] = bot;
+        }
     }
 
     jogadores = recuperados;
@@ -2235,17 +2246,17 @@ async function recuperarPartidaSalva(salvo) {
 
 async function inicializarMetaLinha(salvo) {
     const atual = salvo?.numero_sorteio || numeroDoSorteio;
-    await gestorMeta.inicializar([atual, atual + 1], PREMIO_LINHA, PREMIO_CHEIA);
+    await gestorMeta.inicializar([atual], PREMIO_LINHA, PREMIO_CHEIA);
     // Congela o preço antigo das ofertas anteriores antes de permitir novas combinações.
     await OfertaLinha.updateMany({ preco: { $exists: false } }, { $set: { preco:Number(PRECO_CARTELA) } });
     for (const id of [atual, atual + 1]) {
         const oferta = await OfertaLinha.findById(String(id)).lean();
-        if (oferta) ofertasLinha.set(String(id), oferta);
+        if (oferta) registrarOferta(id, oferta);
     }
     if (!ofertasLinha.has(String(atual))) await prepararOferta(atual);
-    if (!ofertasLinha.has(String(atual + 1))) await prepararOferta(atual + 1);
+    if (salvo && salvo.estado !== 'ESPERANDO' && !ofertasLinha.has(String(atual + 1))) await prepararOferta(atual + 1);
     if (!salvo || salvo.estado === 'ESPERANDO') await encaminharComprasAguardando(atual, ofertaRodada(atual));
-    await encaminharComprasAguardando(atual + 1, ofertaRodada(atual + 1));
+    if (ofertasLinha.has(String(atual + 1))) await encaminharComprasAguardando(atual + 1, ofertaRodada(atual + 1));
 }
 
 // Inicialização

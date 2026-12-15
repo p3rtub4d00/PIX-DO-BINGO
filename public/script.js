@@ -98,12 +98,12 @@ document.addEventListener('DOMContentLoaded', () => {
         console.log("Atualizando exibição de valores:", data);
         
         // Sorteio Padrão
-        ofertaRegular = { linha: Number(data.premio_linha), cheia: Number(data.premio_cheia), preco:Number(data.preco_cartela) };
+        ofertaRegular = { reservada: Boolean(data.linha_reservada), linha: Number(data.premio_linha), cheia: Number(data.premio_cheia), preco:Number(data.preco_cartela) };
         if(indexPremioLinhaEl) indexPremioLinhaEl.textContent = ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'Sem prêmio de linha';
         const rotulo = document.getElementById('rotulo-rodada-premios');
         if (rotulo) rotulo.textContent = `Prêmios do sorteio #${data.rodada_oferta || '—'} (cartelas à venda)`;
         const aviso = document.getElementById('oferta-compra-regular');
-        if (aviso) aviso.textContent = `Linha: ${ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaRegular.cheia)}. Pix confirmado após o início pode aguardar outra rodada com os mesmos prêmios; consulte em Minhas compras.`;
+        if (aviso) aviso.textContent = `Linha: ${ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaRegular.cheia)}. ${ofertaRegular.reservada ? 'Linha exclusiva para jogadores reais nesta rodada.' : 'Jogadores reais e bots identificados disputam a linha.'} Vale horizontal, vertical ou uma das duas diagonais. Ao atingir a meta de vendas, a próxima rodada regular aberta para vendas reserva a linha aos reais. Sem compradores, a reserva passa adiante. Pix confirmado após o início pode aguardar outra rodada com os mesmos prêmios e regra de linha. Consulte em Minhas compras.`;
         const avisoCheckout = document.getElementById('oferta-checkout-regular');
         if (avisoCheckout && !currentPaymentId) avisoCheckout.textContent = aviso?.textContent || '';
         if(indexPremioCheiaEl) indexPremioCheiaEl.textContent = formatarBRL(data.premio_cheia);

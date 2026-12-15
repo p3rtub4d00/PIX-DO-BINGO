@@ -43,6 +43,7 @@ test('recupera cartela cheia e os mesmos bots sem regenerá-los', async () => {
     await h.ctx.recuperarPartidaSalva(saved({ estado:'JOGANDO_CHEIA', bots:{ bot_original:bot } }));
     assert.equal(h.ctx.estadoJogo,'JOGANDO_CHEIA');
     assert.equal(h.ctx.jogadores.bot_original,bot);
+    assert.match(bot.nome,/^\[BOT\] /);
     assert.equal(h.ctx.jogadores.bot_original.cartelas[0].c_id,'bot-original');
 });
 test('sorteio especial usa identificador salvo e carrega apenas sua rodada', async () => {

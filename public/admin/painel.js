@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (adminStatusErrorEl) adminStatusErrorEl.style.display = 'none';
 
         const metaStatus = document.getElementById('meta-linha-status');
-        if (metaStatus && data.metaLinha) metaStatus.textContent = `Saldo acumulado: ${formatarBRL(data.metaLinha.saldo)} • Meta por liberação: ${formatarBRL(data.metaLinha.meta)} • Compras aguardando prêmios compatíveis: ${data.metaLinha.comprasAguardando || 0}`;
+        if (metaStatus && data.metaLinha) metaStatus.textContent = `Saldo acumulado: ${formatarBRL(data.metaLinha.saldo)} • Meta por reserva: ${formatarBRL(data.metaLinha.meta)} • Compras aguardando prêmios compatíveis: ${data.metaLinha.comprasAguardando || 0}`;
         statusJogoEl.textContent = data.estado ? data.estado.replace('_', ' ') : 'Desconhecido';
         sorteioAtualEl.textContent = `#${data.sorteioAtual || '---'}`;
         tempoRestanteEl.textContent = formatarTempo(data.tempoRestante);
@@ -137,7 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const ofertaResposta = await fetch('/api/oferta-regular', { cache: 'no-store' });
                 if (!ofertaResposta.ok) throw new Error('Não foi possível consultar os prêmios.');
                 const oferta = await ofertaResposta.json();
-                if (!pedidoPendente && !confirm(`Sorteio #${oferta.rodada}. Linha: ${oferta.linha > 0 ? formatarBRL(oferta.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(oferta.cheia)}. Preço por cartela: ${formatarBRL(oferta.preco)}. Informe os prêmios ao comprador. Confirmar venda?`)) return;
+                if (!pedidoPendente && !confirm(`Sorteio #${oferta.rodada}. Linha: ${oferta.linha > 0 ? formatarBRL(oferta.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(oferta.cheia)}. Preço por cartela: ${formatarBRL(oferta.preco)}. ${oferta.reservada ? 'Linha exclusiva para jogadores reais nesta rodada.' : 'Jogadores reais e bots identificados disputam a linha.'} Vale horizontal, vertical ou uma das duas diagonais. Ao atingir a meta de vendas, a próxima rodada regular aberta para vendas reserva a linha aos reais. Sem compradores, a reserva passa adiante. Informe os prêmios ao comprador. Confirmar venda?`)) return;
                 const pedidoId = obterPedidoManual({ nome, telefone, quantidade });
                 const response = await fetch('/admin/gerar-cartelas', {
                     method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': pedidoId },

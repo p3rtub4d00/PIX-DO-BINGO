@@ -26,6 +26,7 @@ test('Pix só entra em rodada com os mesmos prêmios da compra',()=>{
     assert.equal(mesmaOferta({linha:100,cheia:250},{linha:0,cheia:250}),false);
     assert.equal(mesmaOferta({linha:100,cheia:250},{linha:100,cheia:500}),false);
     assert.ok(!mesmaOferta(null,{}));
+    assert.equal(mesmaOferta({linha:100,cheia:250,reservada:true},{linha:100,cheia:250,reservada:false}),false);
 });
 test('troca de rodada aguarda vendas e falha de uma tarefa não bloqueia a fila',async()=>{
     const ordem=[]; let concluir;
