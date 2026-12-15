@@ -873,9 +873,15 @@ app.post('/admin/login', async (req, res) => {
     }
 });
 function checkAdmin(req, res, next) {
-    if (req.session.isAdmin) next();
-    else if (req.xhr || req.headers.accept.indexOf('json') > -1) res.status(403).json({success:false, message:'Não autorizado'});
-    else res.redirect('/admin/login.html');
+    if (req.session?.isAdmin === true) return next();
+
+    const accept = typeof req.headers?.accept === 'string' ? req.headers.accept.toLowerCase() : '';
+    const rotaDeDados = /^\/admin\/(api|ads)(\/|$)/i.test(req.path || '');
+    const operacao = req.method && req.method !== 'GET' && req.method !== 'HEAD';
+    if (req.xhr || rotaDeDados || operacao || accept.includes('json')) {
+        return res.status(403).json({ success: false, message: 'Não autorizado' });
+    }
+    return res.redirect('/admin/login.html');
 }
 
 app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
