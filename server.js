@@ -30,6 +30,7 @@ const { consultarCartelasManuais } = require('./lib/consultar-cartelas-manuais')
 const { hashAcesso, podeAcessarVenda, filtroAcesso, telefoneAcesso, filtroTelefone } = require('./lib/acesso-cartelas');
 const { segredoSessao, prepararAdmin } = require('./lib/credenciais-seguras');
 const { criarLimiteAcesso } = require('./lib/limite-acesso');
+const { validarWebhookMP } = require('./lib/validar-webhook-mp');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -325,24 +326,7 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
             return res.sendStatus(400);
         }
 
-        const signature = req.headers['x-signature'];
-        const requestId = req.headers['x-request-id'];
-
-        if (MERCADOPAGO_WEBHOOK_SECRET && signature && requestId && reqBody.data && reqBody.data.id) {
-            const parts = signature.split(',').reduce((acc, p) => {
-                const [k, v] = p.split('='); acc[k.trim()] = v.trim(); return acc;
-            }, {});
-            
-            if (parts.ts && parts.v1) {
-                const template = `id:${reqBody.data.id};request-id:${requestId};ts:${parts.ts};`;
-                const hmac = crypto.createHmac('sha256', MERCADOPAGO_WEBHOOK_SECRET);
-                hmac.update(template);
-                if (hmac.digest('hex') !== parts.v1) {
-                    console.error('Webhook: Assinatura inválida');
-                    return res.sendStatus(403);
-                }
-            }
-        }
+        if (!validarWebhookMP(req, reqBody, MERCADOPAGO_WEBHOOK_SECRET)) return res.sendStatus(401);
 
         if (reqBody.type === 'payment') {
             const paymentId = reqBody.data.id;
@@ -408,14 +392,14 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                     }
                 }
             } catch(errPayment) {
-                console.error("Erro ao processar pagamento no MP:", errPayment);
+                console.error("Erro ao processar pagamento no MP:", errPayment.message);
                 return res.sendStatus(500);
             }
         }
         res.sendStatus(200);
     } catch (e) {
-        console.error('Erro geral no Webhook:', e);
-        res.sendStatus(500);
+        console.error('Erro geral no Webhook:', e.message);
+        res.sendStatus(e.status === 503 ? 503 : 500);
     }
 });
 

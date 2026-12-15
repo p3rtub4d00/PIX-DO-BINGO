@@ -50,6 +50,7 @@ function webhook(p,paid=payment()) {
     const match=(d,q)=>Object.entries(q).every(([k,v])=>String(d[k])===String(v));
     const ctx={
         app:{post:(url,middleware,fn)=>{handler=fn;}},express:{raw:()=>()=>{}},
+        validarWebhookMP: () => true, // Fixture financeira representa uma notificação já autenticada.
         MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{},
         Payment:class {async get(){return paid;}},
         PagamentoPendente:{findOne:async()=>removed?null:p,deleteOne:async()=>{removed++;}},

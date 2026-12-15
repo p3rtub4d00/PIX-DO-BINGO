@@ -36,6 +36,7 @@ function fixture({savedId=original,metadataId,existing=false,tipo='especial'}={}
     const match=(d,q)=>Object.entries(q).every(([k,v])=>String(d[k])===String(v));
     const ctx={
         app:{post:(url,middleware,fn)=>{handler=fn;}},express:{raw:()=>()=>{}},
+        validarWebhookMP: () => true, // Assinatura é exercitada nos testes específicos do webhook.
         MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{},Payment:class{async get(){return payment;}},
         PagamentoPendente:{findOne:async()=>p,deleteOne:async()=>{removed++;}},
         Venda:{findOne:async q=>[...sales.values()].find(v=>match(v,q))||null,
