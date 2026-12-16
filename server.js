@@ -189,6 +189,7 @@ const AdPlanSchema = new mongoose.Schema({
 const AdPlan = mongoose.model('AdPlan', AdPlanSchema);
 
 const AdvertisementSchema = new mongoose.Schema({
+    upload_acesso_hash: { type: String, select: false },
     empresa: { type: String, required: true },
     responsavel: String,
     whatsapp: String,
@@ -670,7 +671,9 @@ app.post('/api/ads/create-payment', async (req, res) => {
         const plano = await AdPlan.findOne({ _id: planId, ativo: true });
         if (!plano) return res.status(404).json({ success:false, message:'Plano não encontrado.' });
 
+        const uploadToken = crypto.randomBytes(32).toString('hex');
         const anuncio = await Advertisement.create({
+            upload_acesso_hash: hashAcesso(uploadToken),
             empresa: String(empresa).trim().slice(0,120),
             responsavel: String(responsavel).trim().slice(0,120),
             whatsapp: String(whatsapp).replace(/\D/g,'').slice(0,20),
@@ -706,6 +709,7 @@ app.post('/api/ads/create-payment', async (req, res) => {
         res.json({
             success: true,
             adId: String(anuncio._id),
+            uploadToken,
             paymentId: String(response.id),
             qrCodeBase64: response.point_of_interaction?.transaction_data?.qr_code_base64 || '',
             qrCodeCopiaCola: response.point_of_interaction?.transaction_data?.qr_code || '',
@@ -743,9 +747,14 @@ app.get('/api/ads/:id/status', async (req, res) => {
 app.post('/api/ads/:id/upload', async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({success:false, message:'Anúncio inválido.'});
-        let anuncio = await Advertisement.findById(req.params.id);
+        let anuncio = await Advertisement.findById(req.params.id).select('+upload_acesso_hash');
         if (!anuncio) return res.status(404).json({success:false, message:'Anúncio não encontrado.'});
 
+        const recebido = hashAcesso(req.headers['x-bingo-anuncio']);
+        if (!recebido || !/^[a-f0-9]{64}$/.test(anuncio.upload_acesso_hash || '') ||
+            !crypto.timingSafeEqual(Buffer.from(recebido, 'hex'), Buffer.from(anuncio.upload_acesso_hash, 'hex'))) {
+            return res.status(403).json({ success:false, message:'Envio não autorizado neste aparelho. Entre em contato com a administração para recuperar o acesso ao anúncio.' });
+        }
         anuncio = await sincronizarPagamentoAnuncio(anuncio);
         if (anuncio.payment_status !== 'approved') {
             return res.status(409).json({success:false, message:'O pagamento ainda não foi aprovado.'});

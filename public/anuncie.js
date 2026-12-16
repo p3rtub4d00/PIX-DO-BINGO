@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let plans=[];
   let selectedPlan=null;
   let adId=localStorage.getItem('pix_bingo_ad_id')||'';
+  let uploadToken=adId ? localStorage.getItem('pix_bingo_ad_upload_'+adId)||'' : '';
   let maxImages=1;
   let selectedFiles=[];
   let polling=null;
@@ -68,7 +69,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const r=await fetch('/api/ads/create-payment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       const data=await r.json();
       if(!r.ok||!data.success)throw new Error(data.message||'Erro ao gerar PIX');
-      adId=data.adId;maxImages=Number(data.plan?.maxImagens||1);
+      adId=data.adId;uploadToken=data.uploadToken||'';
+      localStorage.setItem('pix_bingo_ad_upload_'+adId,uploadToken);
+      maxImages=Number(data.plan?.maxImagens||1);
       localStorage.setItem('pix_bingo_ad_id',adId);
       pixImage.src=`data:image/png;base64,${data.qrCodeBase64}`;
       pixCode.value=data.qrCodeCopiaCola||'';
@@ -120,7 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btnUpload.disabled=true;btnUpload.textContent='Enviando...';
     try{
       const images=await Promise.all(valid.map(fileToData));
-      const r=await fetch(`/api/ads/${encodeURIComponent(adId)}/upload`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({images})});
+      const r=await fetch(`/api/ads/${encodeURIComponent(adId)}/upload`,{method:'POST',headers:{'Content-Type':'application/json','X-Bingo-Anuncio':uploadToken},body:JSON.stringify({images})});
       const data=await r.json();if(!r.ok||!data.success)throw new Error(data.message||'Erro no envio');
       uploadSection.classList.add('hidden');showDone(data.status);
     }catch(err){alert(err.message)}finally{btnUpload.disabled=false;btnUpload.textContent='ENVIAR PARA APROVAÇÃO'}
