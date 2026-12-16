@@ -137,7 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const ofertaResposta = await fetch('/api/oferta-regular', { cache: 'no-store' });
                 if (!ofertaResposta.ok) throw new Error('Não foi possível consultar os prêmios.');
                 const oferta = await ofertaResposta.json();
-                if (!pedidoPendente && !confirm(`Sorteio #${oferta.rodada}. Linha: ${oferta.linha > 0 ? formatarBRL(oferta.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(oferta.cheia)}. Preço por cartela: ${formatarBRL(oferta.preco)}. ${oferta.reservada ? 'Linha exclusiva para jogadores reais nesta rodada.' : 'Jogadores reais e bots identificados disputam a linha.'} Vale horizontal, vertical ou uma das duas diagonais. Ao atingir a meta de vendas, a próxima rodada regular aberta para vendas reserva a linha aos reais. Sem compradores, a reserva passa adiante. Informe os prêmios ao comprador. Confirmar venda?`)) return;
+                if (!pedidoPendente && !confirm(`Sorteio #${oferta.rodada}. Linha: ${oferta.linha > 0 ? formatarBRL(oferta.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(oferta.cheia)}. Preço por cartela: ${formatarBRL(oferta.preco)}. Somente jogadores reais participam de rodadas com vendas. Vale horizontal, vertical ou uma das duas diagonais. Informe os prêmios ao comprador. Confirmar venda?`)) return;
                 const pedidoId = obterPedidoManual({ nome, telefone, quantidade });
                 const response = await fetch('/admin/gerar-cartelas', {
                     method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': pedidoId },
@@ -269,8 +269,8 @@ document.addEventListener('DOMContentLoaded', () => {
             precoCartelaInput.value = parseFloat(data.preco_cartela || '0').toFixed(2);
             duracaoEsperaInput.value = parseInt(data.duracao_espera || '20', 10); 
             proximoAlvoLinhaGlobalInput.value = parseFloat(data.proximo_alvo_linha_global || '250').toFixed(2);
-            minBotsInput.value = parseInt(data.min_bots || '80', 10);
-            maxBotsInput.value = parseInt(data.max_bots || '150', 10);
+            minBotsInput.value = parseInt(data.min_bots ?? '80', 10);
+            maxBotsInput.value = parseInt(data.max_bots ?? '150', 10);
 
             // --- ATUALIZANDO CARREGAMENTO DOS VALORES ---
             especialAtivoInput.value = data.sorteio_especial_ativo || 'false';

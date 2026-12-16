@@ -495,8 +495,8 @@ async function carregarConfiguracoes() {
         PRECO_CARTELA = map.preco_cartela || '5.00';
         programacaoPremios = map.programacao_premios ? validarProgramacao(JSON.parse(map.programacao_premios)) : PADRAO;
         DURACAO_ESPERA_ATUAL = parseInt(map.duracao_espera) || 20;
-        MIN_BOTS_ATUAL = parseInt(map.min_bots) || 80;
-        MAX_BOTS_ATUAL = parseInt(map.max_bots) || 150;
+        MIN_BOTS_ATUAL = Number(map.min_bots ?? 80);
+        MAX_BOTS_ATUAL = Number(map.max_bots ?? 150);
         numeroDoSorteio = parseInt(map.numero_sorteio_atual) || 500;
         
         SORTEIO_ESPECIAL_ATIVO = map.sorteio_especial_ativo || 'false';
@@ -1332,67 +1332,7 @@ app.get('/cambista/minhas-comissoes', checkCambista, async (req, res) => {
 
 // --- LÓGICA DO JOGO (SOCKET.IO) ---
 
-// --- INICIO DA LÓGICA DE 2000 NOMES DE BOTS MISTOS (PESSOAS E BARES) ---
-const primeirosNomes = [
-    "Ana", "Bruno", "Carlos", "Daniela", "Eduardo", "Fernanda", "Gabriel", "Helena", "Igor", "Juliana",
-    "Lucas", "Mariana", "Nicolas", "Olivia", "Paulo", "Rafael", "Sabrina", "Tiago", "Vanessa", "Wagner",
-    "Adriana", "Beto", "Caio", "Debora", "Elias", "Fabio", "Gisele", "Hugo", "Isabela", "Jorge",
-    "Karina", "Leandro", "Monica", "Natalia", "Otavio", "Patricia", "Renan", "Sandra", "Tatiana", "Ulisses",
-    "Vitor", "Wesley", "Yasmin", "Zeca", "Luana", "Marcos", "Diego", "Larissa", "Claudio", "Renata"
-];
-
-const sobrenomes = [
-    "Silva", "Santos", "Oliveira", "Souza", "Rodrigues", "Ferreira", "Alves", "Pereira", "Lima", "Gomes",
-    "Costa", "Ribeiro", "Martins", "Carvalho", "Almeida", "Lopes", "Soares", "Fernandes", "Vieira", "Barbosa",
-    "Rocha", "Dias", "Nascimento", "Andrade", "Moreira", "Nunes", "Marques", "Machado", "Mendes", "Freitas",
-    "Cardoso", "Ramos", "Goncalves", "Santana", "Teixeira", "Araujo", "Cavalcanti", "Pinto", "Maia", "Campos",
-    "Sales", "Farias", "Barros", "Moraes", "Batista", "Neves", "Siqueira", "Braga", "Peixoto", "Macedo"
-];
-
-const tiposBar = [
-    "Bar do", "Boteco do", "Espetinho do", "Adega do", "Cantinho do", "Quiosque do", "Bar da", "Lanchonete da", "Point do", "Toca do"
-];
-
-const apelidosBar = [
-    "Zé", "Gordo", "Baixinho", "Careca", "Alemao", "Japa", "Bigode", "Ceara", "Bahia", "Mineiro",
-    "Chico", "Toninho", "Carlão", "Dona Maria", "Tia Juju", "Vovo", "Amigos", "Encontro", "Sossego", "Pescador"
-];
-
-function gerarListaMista(qtdAlvo) {
-    const listaFinal = new Set(); // Set garante que não haja duplicatas
-    
-    // Tenta gerar até atingir a quantidade ou um limite de tentativas de segurança
-    let tentativas = 0;
-    while(listaFinal.size < qtdAlvo && tentativas < qtdAlvo * 5) {
-        tentativas++;
-        const tipo = Math.random(); // Decide se gera Nome ou Bar
-
-        if (tipo < 0.85) { 
-            // 85% de chance de ser Pessoa
-            const nome = primeirosNomes[Math.floor(Math.random() * primeirosNomes.length)];
-            const sobre = sobrenomes[Math.floor(Math.random() * sobrenomes.length)];
-            listaFinal.add(`${nome} ${sobre}`);
-        } else {
-            // 15% de chance de ser Bar
-            const prefixo = tiposBar[Math.floor(Math.random() * tiposBar.length)];
-            
-            // Pode ser "Bar do Zé" ou "Bar do Silva" (usando sobrenome)
-            let sufixo;
-            if (Math.random() > 0.5) {
-                sufixo = apelidosBar[Math.floor(Math.random() * apelidosBar.length)];
-            } else {
-                sufixo = primeirosNomes[Math.floor(Math.random() * primeirosNomes.length)];
-            }
-            
-            listaFinal.add(`${prefixo} ${sufixo}`);
-        }
-    }
-    return Array.from(listaFinal);
-}
-
-// Gera 2000 nomes automaticamente ao iniciar
-const nomesBots = gerarListaMista(2000);
-// --- FIM DA LÓGICA DE NOMES ---
+const { nomesDemonstracao } = require('./lib/demonstracao');
 
 const TEMPO_ENTRE_NUMEROS = 5000;
 const MAX_VENCEDORES_HISTORICO = 10;
@@ -1425,21 +1365,6 @@ function gerarNumerosAleatorios(qtd, min, max) {
     return Array.from(nums); 
 }
 
-function calcularQuantidadeBots(minConfigurado, maxConfigurado) {
-    const minVal = Number.isFinite(minConfigurado) ? Math.max(1, Math.floor(minConfigurado)) : 80;
-    const maxValBase = Number.isFinite(maxConfigurado) ? Math.floor(maxConfigurado) : 150;
-    const maxVal = Math.max(minVal, maxValBase);
-    return randomInt(minVal, maxVal + 1);
-}
-
-function escolherNomeBot() {
-    if (!Array.isArray(nomesBots) || nomesBots.length === 0) {
-        return `Bot ${gerarIdUnico().toUpperCase()}`;
-    }
-
-    const nomeIndex = randomInt(0, nomesBots.length);
-    return nomesBots[nomeIndex];
-}
 
 function gerarDadosCartela(sId) {
     const c = [];
@@ -1479,7 +1404,8 @@ function checarVencedorCartelaCheia(cartelaData, sorteadosSet) {
 
 function getContagemJogadores() {
     const arr = Object.values(jogadores);
-    return { total: arr.length, reais: arr.filter(j => !j.isBot && !j.isManual).length };
+    return { total: arr.length, reais: arr.filter(j => !j.isBot).length,
+        demonstracao: arr.length > 0 && arr.every(j => j.demonstracao) };
 }
 
 async function getUltimosVencedores() {
@@ -1564,6 +1490,11 @@ setInterval(async () => {
         if (tempoRestante <= 0) {
             try {
                 await comProtecaoRegular(async () => {
+                const vendas = await Venda.find({ tipo_sorteio: 'regular', sorteio_id: numeroDoSorteio });
+                if (!vendas.length && (!MIN_BOTS_ATUAL || !MAX_BOTS_ATUAL)) {
+                    tempoRestante = DURACAO_ESPERA_ATUAL;
+                    return;
+                }
                 await gestorMeta.devolverSemVendas(numeroDoSorteio);
                 if (ofertaRodada(numeroDoSorteio).reservada) {
                     registrarOferta(numeroDoSorteio, await OfertaLinha.findById(String(numeroDoSorteio)).lean());
@@ -1572,7 +1503,7 @@ setInterval(async () => {
                 estadoJogo = 'JOGANDO_LINHA';
                 await emitirOfertas();
                 io.emit('iniciarJogo');
-                await iniciarNovaRodada();
+                await iniciarNovaRodada(vendas);
                 });
             } catch (e) { console.error('Falha ao preparar rodada:', e.message); }
         } else {
@@ -1595,6 +1526,12 @@ async function verificarSorteioEspecial() {
 }
 
 async function iniciarSorteioEspecial() {
+    const vendas = await Venda.find({ tipo_sorteio: 'especial_agendado', sorteio_id_especial: SORTEIO_ESPECIAL_DATAHORA });
+    if (!vendas.length && (!MIN_BOTS_ATUAL || !MAX_BOTS_ATUAL)) {
+        await Config.findOneAndUpdate({ chave: 'sorteio_especial_ativo' }, { valor: 'false' });
+        await carregarConfiguracoes();
+        return;
+    }
     await prepararOferta(numeroDoSorteio + 1);
     sorteioEspecialEmAndamento = true;
     sorteioComPremioLinhaAutomatico = null;
@@ -1605,17 +1542,15 @@ async function iniciarSorteioEspecial() {
     numerosSorteados = [];
     if(intervaloSorteio) clearInterval(intervaloSorteio);
 
-    const vendas = await Venda.find({ tipo_sorteio: 'especial_agendado', sorteio_id_especial: SORTEIO_ESPECIAL_DATAHORA });
     vendas.forEach(v => {
         const cartelas = JSON.parse(v.cartelas_json);
         jogadores[`especial_${v._id}`] = { vendaId: String(v._id), nome: v.nome_jogador, telefone: v.telefone, isManual: true, cartelas };
     });
 
-    const nBots = calcularQuantidadeBots(MIN_BOTS_ATUAL, MAX_BOTS_ATUAL);
-    for(let i=0; i<nBots; i++) {
+    for (const nome of nomesDemonstracao(jogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
         const bC = [];
         for(let k=0; k<3; k++) bC.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
-        jogadores[`bot_${gerarIdUnico()}`] = { nome: `[BOT] ${i + 1}`, isBot: true, cartelas: bC };
+        jogadores[`bot_${gerarIdUnico()}`] = { nome, demonstracao: true, isBot: true, cartelas: bC };
     }
     
     // SALVA O ESTADO
@@ -1630,7 +1565,7 @@ async function iniciarSorteioEspecial() {
 }
 
 // --- FUNÇÃO CORRIGIDA: LÊ DO BANCO PARA INCLUIR CAMBISTAS/ONLINE ---
-async function iniciarNovaRodada() {
+async function iniciarNovaRodada(vendasDoSorteio) {
     if (sorteioEspecialEmAndamento) return;
 
     sorteioComPremioLinhaAutomatico = null;
@@ -1654,11 +1589,6 @@ async function iniciarNovaRodada() {
     console.log(`Iniciando Rodada #${numeroDoSorteio}. Carregando cartelas do banco...`);
 
     // 2. RECUPERAÇÃO DO BANCO DE DADOS
-    try {
-        const vendasDoSorteio = await Venda.find({ 
-            sorteio_id: numeroDoSorteio 
-        });
-
         vendasDoSorteio.forEach(venda => {
             const vendaId = String(venda._id);
             const jaConectado = Object.values(jogadores).some(j => !j.isBot && j.vendaId === vendaId);
@@ -1677,17 +1607,12 @@ async function iniciarNovaRodada() {
             }
         });
         console.log(`${vendasDoSorteio.length} vendas carregadas do banco para o jogo.`);
-    } catch (error) {
-        console.error("Erro crítico ao carregar vendas do banco:", error);
-    }
-        // 3. Adiciona Bots
-    const nBots = calcularQuantidadeBots(MIN_BOTS_ATUAL, MAX_BOTS_ATUAL);
-    for(let i=0; i<nBots; i++) {
+    for (const nome of nomesDemonstracao(jogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
         const bC = [];
         const qtdCartelasBot = gerarNumerosAleatorios(1, MIN_CARTELAS_POR_BOT, MAX_CARTELAS_POR_BOT)[0] || MIN_CARTELAS_POR_BOT;
         for(let k=0; k<qtdCartelasBot; k++) bC.push(gerarDadosCartela(numeroDoSorteio));
 
-        jogadores[`bot_${gerarIdUnico()}`] = { nome: `[BOT] ${i + 1}`, isBot: true, cartelas: bC };
+        jogadores[`bot_${gerarIdUnico()}`] = { nome, demonstracao: true, isBot: true, cartelas: bC };
     }
 
     // SALVA O ESTADO
@@ -1722,6 +1647,10 @@ async function sortearNumero() {
         return;
     }
 
+    // Uma venda real sempre tem prioridade, inclusive após reconexão.
+    if (Object.values(jogadores).some(j => !j.isBot)) {
+        for (const [id, j] of Object.entries(jogadores)) if (j.isBot) delete jogadores[id];
+    }
     const idSorteio = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
     const indiceSorteado = randomInt(0, numerosDisponiveis.length);
     const num = numerosDisponiveis.splice(indiceSorteado, 1)[0];
@@ -1762,7 +1691,9 @@ async function sortearNumero() {
             clearInterval(intervaloSorteio);
             intervaloSorteio = null;
             estadoJogo = 'ANUNCIANDO_VENCEDOR';
-            const linhas = await Vencedor.find({ sorteio_id: idSorteio, premio: 'Linha' }).lean();
+            const linhas = vencedores[0].isBot
+                ? Object.values(jogadores).flatMap(j => j.linhasDemo || [])
+                : await Vencedor.find({ sorteio_id: idSorteio, premio: 'Linha' }).lean();
             const vencedoresLinha = linhas.map(v => ({
                 nome: v.nome, cartelaId: v.cartela_id,
                 valor: v.valor_premio ?? (sorteioEspecialEmAndamento ? 0 : ofertaRodada(idSorteio).linha)
@@ -1818,7 +1749,14 @@ async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTot
     const partes = dividirPremio(vencedores, premioTotal);
     if (!partes.length) return [];
     // Upsert por rodada, prêmio e cartela evita duplicar registros numa repetição.
-    await Vencedor.bulkWrite(partes.map(v => ({
+    const demonstracao = partes.every(v => v.isBot);
+    if (demonstracao && premio === 'Linha') {
+        for (const v of partes) {
+            const participante = jogadores[v.sid];
+            (participante.linhasDemo ||= []).push({ nome: v.nome, cartela_id: v.cartela.c_id, valor_premio: v.valor });
+        }
+    }
+    if (!demonstracao) await Vencedor.bulkWrite(partes.map(v => ({
         updateOne: {
             filter: { _id: crypto.createHash('sha256')
                 .update(JSON.stringify([String(sorteioId), premio, v.chave])).digest('hex').slice(0, 24) },
@@ -1858,6 +1796,10 @@ async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTot
         nome: [...new Set(partes.map(v => v.nome))].join(', '),
         quantidadeVencedores: partes.length, vencedores: resumo, premioTotal: Number(premioTotal)
     });
+    if (demonstracao) {
+        io.emit('resultadoDemonstracao', { premio, vencedores: resumo });
+        return resumo;
+    }
     const historico = await getUltimosVencedores();
     io.emit('atualizarVencedores', historico, { sorteioId, premio, vencedores: resumo });
     return resumo;
@@ -1893,6 +1835,8 @@ async function concluirRodada(vencedor, socketId, { notificarVencedor = true } =
         await Config.findOneAndUpdate({ chave: 'numero_sorteio_atual' }, { valor: String(numeroDoSorteio) }, { upsert: true });
     }
     
+    jogadores = {};
+    io.emit('contagemJogadores', getContagemJogadores());
     resultadoFinalAtual = null;
     tempoRestante = DURACAO_ESPERA_ATUAL;
     estadoJogo = "ESPERANDO";
@@ -1932,6 +1876,7 @@ io.on('connection', async (socket) => {
         estado: estadoJogo,
         tempoRestante: (estadoJogo==='ESPERANDO' && !sorteioEspecialEmAndamento) ? tempoRestante : 0,
         jogadoresOnline: cont.total,
+        demonstracao: cont.demonstracao,
         jogadoresReais: cont.reais,
         ultimosVencedores: ultimos,
         numerosSorteados: numerosSorteados, // Manda o histórico para quem reconecta
@@ -2132,6 +2077,7 @@ io.on('connection', async (socket) => {
                 return;
             }
             if (!socket.connected) return;
+            for (const [id, j] of Object.entries(jogadores)) if (j.isBot) delete jogadores[id];
 
             // Mantém a compra anterior quando a mesma conexão abre outra venda.
             const anterior = jogadores[socket.id];
@@ -2210,9 +2156,10 @@ async function recuperarPartidaSalva(salvo) {
         };
     }
     // Restaura os mesmos bots e cartelas, sem gerar novos participantes.
-    for (const [id, bot] of Object.entries(salvo.bots || {})) {
+    for (const [id, bot] of Object.entries(vendas.length || salvo.estado === 'ESPERANDO' ? {} : (salvo.bots || {}))) {
         if (bot && bot.isBot && id.startsWith('bot_')) {
-            if (!bot.nome?.startsWith('[BOT] ')) bot.nome = `[BOT] ${id.slice(4)}`;
+            if (!bot.demonstracao) bot.nome = 'Participante ' + id.slice(4);
+            bot.demonstracao = true;
             recuperados[id] = bot;
         }
     }

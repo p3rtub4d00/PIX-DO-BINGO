@@ -85,7 +85,7 @@
 
         <section class="card admin-section" id="programacao-premios">
             <h2>Combinações de prêmios e cartelas</h2>
-            <p>Cadastre os valores e escolha como serão usados nas próximas rodadas. Jogadores reais e bots identificados disputam a linha. Cada meta reserva a próxima rodada regular aberta para vendas aos reais na linha.</p>
+            <p>Cadastre os valores e escolha como serão usados nas próximas rodadas. Somente jogadores reais disputam os prêmios das rodadas com vendas.</p>
             <form id="form-programacao-premios">
                 <div class="combinacao-grid">
                     <label>Funcionamento<select id="modo-premios"><option value="fixo">Fixo</option><option value="aleatorio">Aleatório</option></select></label>
@@ -126,14 +126,14 @@
 
                 
                 </div></details>
-<details class="config-group"><summary><span>Controle de bots<small>Quantidade mínima e máxima de participantes virtuais.</small></span></summary><div class="config-fields">
+<details class="config-group"><summary><span>Controle de bots<small>Somente em demonstrações sem vendas. Zero em qualquer limite desativa a partir da próxima rodada. Máximo de 1.000.</small></span></summary><div class="config-fields">
                 <div class="form-grupo form-grupo-inline">
                     <label for="min_bots">Nº Mínimo de Bots:</label>
-                    <input type="number" id="min_bots" step="1" min="0" placeholder="Ex: 80" required>
+                    <input type="number" id="min_bots" max="1000" step="1" min="0" placeholder="Ex: 80" required>
                 </div>
                 <div class="form-grupo form-grupo-inline">
                     <label for="max_bots">Nº Máximo de Bots:</label>
-                    <input type="number" id="max_bots" step="1" min="0" placeholder="Ex: 150" required>
+                    <input type="number" id="max_bots" max="1000" step="1" min="0" placeholder="Ex: 150" required>
                 </div>
                 
                 </div></details>
@@ -182,7 +182,7 @@
     </main>
     
     <script src="/socket.io/socket.io.js"></script> 
-    <script src="painel.js?v=premios-aleatorios20261215"></script>
+    <script src="painel.js?v=demo1"></script>
 <script src="/admin/acessos.js"></script>
 </body>
 

@@ -30,7 +30,7 @@ const sale = (id, round = 500) => ({ _id:id, nome_jogador:'Comprador', telefone:
     cartelas_json:JSON.stringify([{ c_id:id, s_id:round, data:[[4,5]] }]) });
 test('carrega todas as vendas antes de retomar e mantém sequência e números restantes', async () => {
     const h = setup([sale('a'), sale('b')]);
-    const state = saved();
+    const state = saved({bots:{bot_extra:{isBot:true}}});
     await h.ctx.recuperarPartidaSalva(state);
     assert.equal(h.intervals.length,1); assert.equal(h.intervals[0].players,2);
     assert.equal(h.ctx.numerosSorteados,state.numeros_sorteados);
@@ -38,12 +38,12 @@ test('carrega todas as vendas antes de retomar e mantém sequência e números r
     assert.equal(h.filters[0].tipo_sorteio,'regular'); assert.equal(h.filters[0].sorteio_id,500);
 });
 test('recupera cartela cheia e os mesmos bots sem regenerá-los', async () => {
-    const bot = { isBot:true, cartelas:[{ c_id:'bot-original', s_id:500 }] };
+    const bot = { isBot:true, demonstracao:true, nome:'Ana Silva', cartelas:[{ c_id:'bot-original', s_id:500 }] };
     const h = setup();
     await h.ctx.recuperarPartidaSalva(saved({ estado:'JOGANDO_CHEIA', bots:{ bot_original:bot } }));
     assert.equal(h.ctx.estadoJogo,'JOGANDO_CHEIA');
     assert.equal(h.ctx.jogadores.bot_original,bot);
-    assert.match(bot.nome,/^\[BOT\] /);
+    assert.equal(bot.nome,'Ana Silva');
     assert.equal(h.ctx.jogadores.bot_original.cartelas[0].c_id,'bot-original');
 });
 test('sorteio especial usa identificador salvo e carrega apenas sua rodada', async () => {

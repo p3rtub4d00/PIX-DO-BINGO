@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const { jsPDF } = window.jspdf;
 
     const socket = window.bingoAcesso.socket(io());
+    if (typeof acompanharDemonstracao === 'function') acompanharDemonstracao(socket);
 
     // --- Seletores do DOM ---
     const globoContainer = document.getElementById('globo-numeros');

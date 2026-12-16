@@ -104,10 +104,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rotulo) rotulo.textContent = `Prêmios do sorteio #${data.rodada_oferta || '—'} (cartelas à venda)`;
         const aviso = document.getElementById('oferta-compra-regular');
         if (aviso) aviso.textContent = 'Você ganha com uma linha horizontal, vertical ou diagonal ou com a cartela cheia.';
-        const participacao = document.getElementById('participacao-rodada');
-        if (participacao) participacao.textContent = ofertaRegular.reservada
-            ? 'Nesta rodada, somente jogadores reais concorrem à linha. Bots identificados também concorrem à cartela cheia.'
-            : 'Nesta rodada, os dois prêmios estão abertos a jogadores reais e a bots identificados.';
         if(indexPremioCheiaEl) indexPremioCheiaEl.textContent = formatarBRL(data.premio_cheia);
 
         const novoPreco = parseFloat(data.preco_cartela);

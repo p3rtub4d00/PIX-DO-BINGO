@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const socket = io();
+    if (typeof acompanharDemonstracao === 'function') acompanharDemonstracao(socket);
     let sorteioAtualId = null;
     let ultimasConfigsPremios = null;
 
@@ -803,6 +804,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     socket.on('contagemJogadores', (d) => { if(jogadoresTotalEl) jogadoresTotalEl.textContent = d.total; });
+    socket.on('resultadoDemonstracao', ({ premio, vencedores }) => {
+        mostrarAnuncioVencedor(vencedores.map(v => v.nome).join(', '), premio);
+    });
     socket.on('atualizarVencedores', (vencedores, resultado) => {
         atualizarListaVencedores(vencedores, false);
         atualizarListaVencedoresEspera(vencedores);
