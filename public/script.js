@@ -624,7 +624,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="sorteio-telefone">Telefone: ${escaparDado(premio.telefone || 'Não registrado')}</span>
                             <span class="sorteio-data">Data: ${escaparDado(premio.data_formatada)}</span>
                             ${premio.status_pagamento === 'Pago' ? '<p class="premio-pago-aviso" role="status">✓ Prêmio pago — confirmado pela administração. Este prêmio já foi quitado.</p>' : '<p class="premio-pendente-aviso">Pagamento pendente. Envie o comprovante à administração para solicitar o recebimento.</p>'}
-                            ${premio.comprovante_emitido_em ? '<span class="comprovante-emitido">✓ Comprovante já emitido</span>' : `<div class="comprovante-acoes">
+                            ${`<div class="comprovante-acoes">
                                 <button class="comprovante-btn comprovante-baixar" type="button" data-comprovante="baixar" data-premio="${indice}"><span aria-hidden="true">↓</span> Baixar PDF</button>
                                 <button class="comprovante-btn comprovante-imprimir" type="button" data-comprovante="imprimir" data-premio="${indice}">Imprimir comprovante</button>
                             </div>`}
@@ -659,36 +659,38 @@ document.addEventListener('DOMContentLoaded', () => {
         modalPremios.innerHTML = htmlInterno;
         document.body.appendChild(modalPremios);
 
-        modalPremios.addEventListener('click', (e) => {
+        modalPremios.addEventListener('click', async (e) => {
             const acao = e.target.closest('button[data-comprovante]');
             if (acao) {
                 const premio = premios[Number(acao.dataset.premio)];
-                if (premio && window.BingoComprovante) {
-                    const grupo = acao.closest('.comprovante-acoes');
-                    if (grupo.dataset.ocupado) return;
-                    grupo.dataset.ocupado = '1';
-                    try {
-                        const resultado = acao.dataset.comprovante === 'baixar'
-                            ? window.BingoComprovante.baixar(premio)
-                            : window.BingoComprovante.imprimir(premio);
-                        if (resultado === false) { delete grupo.dataset.ocupado; return; }
-                        premio.comprovante_emitido_em = new Date().toISOString();
-                        const aviso = document.createElement('span');
-                        aviso.className = 'comprovante-emitido';
-                        aviso.textContent = '✓ Comprovante já emitido';
-                        grupo.replaceWith(aviso);
-                        socket.timeout(10000).emit('registrarComprovantePremio', {
-                            premioId: premio._id, telefone: premio.telefone,
-                            acessoToken: window.bingoAcesso.token()
-                        }, (erro, resposta) => {
-                            if (erro || !resposta?.success) {
-                                aviso.textContent = 'Comprovante emitido. Não foi possível salvar essa informação; consulte novamente mais tarde.';
-                            }
-                        });
-                    } catch (error) {
-                        delete grupo.dataset.ocupado;
-                        alert('Não foi possível emitir o comprovante. Tente novamente.');
+                if (!premio || !window.BingoComprovante) return;
+                const grupo = acao.closest('.comprovante-acoes');
+                if (grupo.dataset.ocupado) return;
+                grupo.dataset.ocupado = '1';
+                grupo.querySelectorAll('button').forEach(btn => btn.disabled = true);
+                // Abre durante o gesto do usuário para evitar bloqueio de pop-up.
+                const janela = acao.dataset.comprovante === 'imprimir' ? window.open('', '_blank') : null;
+                if (janela) { janela.opener = null; janela.document.body.textContent = 'Consultando situação atual do prêmio…'; }
+                try {
+                    const resposta = await new Promise((resolve, reject) => {
+                        socket.timeout(10000).emit('checarMeusPremios', {
+                            telefone: premio.telefone, acessoToken: window.bingoAcesso.token()
+                        }, (erro, data) => erro ? reject(erro) : resolve(data));
+                    });
+                    const atual = resposta?.success && resposta.premios?.find(p => String(p._id) === String(premio._id));
+                    if (!atual) throw new Error('Consulta indisponível');
+                    if (acao.dataset.comprovante === 'baixar') window.BingoComprovante.baixar(atual);
+                    else {
+                        if (!janela) throw new Error('Permita abrir a janela de impressão.');
+                        window.BingoComprovante.imprimir(atual, janela);
                     }
+                    criarModalPremios(resposta.premios);
+                } catch (error) {
+                    if (janela) janela.close();
+                    alert('Não foi possível consultar o status atual. Tente novamente. Para imprimir, permita abrir a janela de impressão.');
+                } finally {
+                    delete grupo.dataset.ocupado;
+                    grupo.querySelectorAll('button').forEach(btn => btn.disabled = false);
                 }
                 return;
             }
