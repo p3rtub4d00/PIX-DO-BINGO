@@ -60,7 +60,7 @@
         label('Confira sempre a situação atual no sistema antes de pagar.',54,122,10);
         label('WhatsApp da administração: (69) 99969-5779',40,80,10);
         label('Este documento registra a premiação e o status consultado na emissão.',40,59,9,'0.40 0.47 0.50');
-        const content = comandos.join('\\n');
+        const content = comandos.join('\n');
         const objects = [
             '<< /Type /Catalog /Pages 2 0 R >>',
             '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -89,26 +89,46 @@
         janela.opener = null;
         janela.document.title = 'Comprovante de premiação - Pix do Bingo';
         janela.document.body.replaceChildren();
+        const viewport = janela.document.createElement('meta'); viewport.name = 'viewport'; viewport.content = 'width=device-width, initial-scale=1'; janela.document.head.appendChild(viewport);
         const style = janela.document.createElement('style');
-        style.textContent = 'body{font:15px Arial,sans-serif;color:#163a2e;margin:0;background:#eef4f1}main{max-width:650px;margin:24px auto;padding:32px;background:white;border-top:10px solid #087b55}header{color:#087b55;border-bottom:1px solid #dbe7e0;padding-bottom:20px}h1{font-size:24px;margin:0 0 8px}h2{font-size:14px;font-weight:400}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.9}.valor{font-size:32px;font-weight:bold;margin:24px 0}.status{padding:16px;border-radius:8px;background:#fff0d0;color:#875800}.pago{background:#e1f5e8;color:#17633c}footer{margin-top:24px;border-top:1px solid #dbe7e0;padding-top:16px;font-size:12px;line-height:1.8}button{padding:12px 20px;background:#087b55;color:white;border:0;border-radius:8px;margin-top:20px}@media print{body{background:white}main{margin:0;padding:20px}button{display:none}}';
+        style.textContent = '*{box-sizing:border-box}body{font:15px Arial,sans-serif;color:#183b32;margin:0;background:#edf3f0;line-height:1.5}main{width:calc(100% - 32px);max-width:680px;margin:24px auto;padding:32px;background:#fff;border:1px solid #dce7e1;border-top:7px solid #087b55;border-radius:12px;box-shadow:0 8px 30px #173c2a0c}header{color:#087b55;border-bottom:1px solid #e5ece8;padding-bottom:20px}h1{font-size:23px;letter-spacing:.5px;margin:0 0 6px}h2{font-size:11px;letter-spacing:1.5px;font-weight:600;margin:0;color:#64796e}.valor-label{font-size:11px;color:#6b7e73;text-transform:uppercase;letter-spacing:1px;margin-top:24px}.valor{font-size:36px;line-height:1.2;font-weight:700;margin:6px 0 22px;color:#075c40}.status{padding:13px 16px;border-radius:8px;background:#fff3d9;color:#855c0d;font-size:13px;font-weight:600}.pago{background:#e5f6ec;color:#17633c}.dados{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin:24px 0 0}.campo{min-width:0;border-bottom:1px solid #e8eeeb;padding:15px 0}.campo.wide{grid-column:1/-1}.campo dt{font-size:10px;font-weight:700;letter-spacing:1px;color:#74847b;margin-bottom:6px;text-transform:uppercase}.campo dd{font-size:15px;font-weight:600;margin:0;color:#233d31;overflow-wrap:anywhere}.campo.registro dd{font:12px monospace;letter-spacing:.3px}.divisao{font-size:12px;color:#64796e;margin-top:16px}footer{margin-top:24px;font-size:12px;line-height:1.7;color:#687a70}footer.pago{padding:14px 16px;border-radius:8px}.contato{font-size:12px;color:#687a70;margin-top:18px}button{width:100%;padding:14px 20px;background:#087b55;color:#fff;border:0;border-radius:8px;margin-top:18px;font-size:14px;font-weight:600;cursor:pointer}@media(max-width:480px){main{padding:24px 20px;margin:16px auto}.dados{grid-template-columns:1fr;gap:0}.valor{font-size:32px}.campo{padding:13px 0}.campo dd{font-size:14px}}@media print{@page{size:A4;margin:16mm}body{background:#fff}main{width:100%;max-width:none;margin:0;padding:24px;border-radius:0;box-shadow:none}.dados{grid-template-columns:1fr 1fr;gap:0 28px}button{display:none}main,.campo,.status,footer{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}';
         janela.document.head.appendChild(style);
         const main = janela.document.createElement('main');
         const header = janela.document.createElement('header');
         const h1 = janela.document.createElement('h1'); h1.textContent = 'PIX DO BINGO';
         const h2 = janela.document.createElement('h2'); h2.textContent = 'COMPROVANTE DE PREMIAÇÃO';
         header.append(h1,h2); main.append(header);
+        const valorLabel = janela.document.createElement('div'); valorLabel.className = 'valor-label'; valorLabel.textContent = 'Valor individual do prêmio'; main.append(valorLabel);
         const valor = janela.document.createElement('div'); valor.className = 'valor';
         valor.textContent = p.valor_premio == null ? 'Consultar administração' : Number(p.valor_premio).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); main.append(valor);
         const pago = p.status_pagamento === 'Pago';
         const status = janela.document.createElement('div'); status.className = 'status'+(pago?' pago':'');
         status.textContent = pago ? 'PAGO - Confirmado pela administração' : 'Aguardando pagamento'; main.append(status);
-        const pre = janela.document.createElement('pre');
-        pre.textContent = linhas(p).slice(3, -5).join('\\n'); main.append(pre);
+        const dados = janela.document.createElement('dl'); dados.className = 'dados';
+        const campos = [
+            ['Ganhador', p.nome, 'wide'], ['Telefone', p.telefone],
+            ['Sorteio', '#'+texto(p.sorteio_id)], ['Tipo de prêmio', p.premio],
+            ['Cartela', p.cartela_id || 'Não informada'],
+            ['Data do prêmio', p.data_formatada, 'wide'],
+            ['Código do registro', p._id || 'Consultar administração', 'wide registro']
+        ];
+        campos.forEach(([rotulo, valorCampo, classe]) => {
+            const campo = janela.document.createElement('div'); campo.className = 'campo '+(classe || '');
+            const dt = janela.document.createElement('dt'); dt.textContent = rotulo;
+            const dd = janela.document.createElement('dd'); dd.textContent = texto(valorCampo) || 'Não informado';
+            campo.append(dt,dd); dados.append(campo);
+        });
+        main.append(dados);
+        if (Number(p.quantidade_vencedores)>1) {
+            const divisao = janela.document.createElement('p'); divisao.className = 'divisao';
+            divisao.textContent = 'Prêmio dividido entre '+Number(p.quantidade_vencedores)+' cartelas. O valor acima corresponde a esta cartela.';
+            main.append(divisao);
+        }
         const footer = janela.document.createElement('footer');
         footer.textContent = pago ? 'PAGO - Este prêmio já foi quitado. Confira o registro no sistema.' : 'Apresente este documento à administração. Confira o registro no sistema antes de pagar.';
         if(pago) footer.className = 'status pago';
         main.append(footer);
-        const contato = janela.document.createElement('p'); contato.textContent = 'WhatsApp: (69) 99969-5779'; main.append(contato);
+        const contato = janela.document.createElement('p'); contato.className = 'contato'; contato.textContent = 'WhatsApp: (69) 99969-5779'; main.append(contato);
         const button = janela.document.createElement('button'); button.textContent = 'Imprimir comprovante'; button.onclick = () => janela.print(); main.append(button);
         janela.document.body.append(main);
         janela.focus(); janela.print();
