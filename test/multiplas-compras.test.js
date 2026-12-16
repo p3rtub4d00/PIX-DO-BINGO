@@ -73,12 +73,12 @@ test('desconectar mantém a compra e reconectar não duplica a participação', 
     await h.handlers.registerPlayer({ vendaId: idA });
     assert.equal(Object.keys(h.ctx.jogadores).length, 1);
 });
-test('telefones vazios não agrupam compras e venda real exclui participantes simulados', async () => {
+test('telefones vazios não agrupam compras e reconexão mantém bots habilitados', async () => {
     const bot = { isBot: true, nome: 'Bot existente', cartelas: [] };
     const h = context([sale(idA, ''), sale(idB, '')], { bot_test: bot });
     vm.runInNewContext(loadSales, h.ctx);
     await h.handlers.registerPlayer({ vendaId: idA });
-    assert.equal(Object.keys(h.ctx.jogadores).length, 2);
-    assert.equal(h.ctx.jogadores.bot_test, undefined);
+    assert.equal(Object.keys(h.ctx.jogadores).length, 3);
+    assert.equal(h.ctx.jogadores.bot_test, bot);
 });
 

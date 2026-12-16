@@ -137,7 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const ofertaResposta = await fetch('/api/oferta-regular', { cache: 'no-store' });
                 if (!ofertaResposta.ok) throw new Error('Não foi possível consultar os prêmios.');
                 const oferta = await ofertaResposta.json();
-                if (!pedidoPendente && !confirm(`Sorteio #${oferta.rodada}. Linha: ${oferta.linha > 0 ? formatarBRL(oferta.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(oferta.cheia)}. Preço por cartela: ${formatarBRL(oferta.preco)}. Somente jogadores reais participam de rodadas com vendas. Vale horizontal, vertical ou uma das duas diagonais. Informe os prêmios ao comprador. Confirmar venda?`)) return;
+                if (!pedidoPendente && !confirm(`Sorteio #${oferta.rodada}. Linha: ${oferta.linha > 0 ? formatarBRL(oferta.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(oferta.cheia)}. Preço por cartela: ${formatarBRL(oferta.preco)}. Participantes virtuais controlados pelo sistema podem disputar a cartela cheia e a linha, salvo reserva da linha aos jogadores reais. Vale horizontal, vertical ou uma das duas diagonais. Informe os prêmios ao comprador. Confirmar venda?`)) return;
                 const pedidoId = obterPedidoManual({ nome, telefone, quantidade });
                 const response = await fetch('/admin/gerar-cartelas', {
                     method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Idempotency-Key': pedidoId },

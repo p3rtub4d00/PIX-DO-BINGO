@@ -1151,7 +1151,9 @@ app.get('/admin/api/vencedores', checkAdmin, async (req, res) => {
 });
 
 app.post('/admin/api/vencedor/pagar', checkAdmin, async (req, res) => {
-    await Vencedor.findByIdAndUpdate(req.body.id, { status_pagamento: 'Pago' });
+    const pago = await Vencedor.findOneAndUpdate(
+        { _id: req.body.id, status_pagamento: 'Pendente' }, { status_pagamento: 'Pago' });
+    if (!pago) return res.status(409).json({ success: false, message: 'Não há pagamento pendente.' });
     res.json({ success: true });
 });
 
@@ -1332,7 +1334,7 @@ app.get('/cambista/minhas-comissoes', checkCambista, async (req, res) => {
 
 // --- LÓGICA DO JOGO (SOCKET.IO) ---
 
-const { nomesDemonstracao } = require('./lib/demonstracao');
+const { participantesVirtuais } = require('./lib/demonstracao');
 
 const TEMPO_ENTRE_NUMEROS = 5000;
 const MAX_VENCEDORES_HISTORICO = 10;
@@ -1547,10 +1549,10 @@ async function iniciarSorteioEspecial() {
         jogadores[`especial_${v._id}`] = { vendaId: String(v._id), nome: v.nome_jogador, telefone: v.telefone, isManual: true, cartelas };
     });
 
-    for (const nome of nomesDemonstracao(jogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
+    for (const participante of participantesVirtuais(jogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
         const bC = [];
         for(let k=0; k<3; k++) bC.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
-        jogadores[`bot_${gerarIdUnico()}`] = { nome, demonstracao: true, isBot: true, cartelas: bC };
+        jogadores[`bot_${gerarIdUnico()}`] = { ...participante, isBot: true, cartelas: bC };
     }
     
     // SALVA O ESTADO
@@ -1607,12 +1609,12 @@ async function iniciarNovaRodada(vendasDoSorteio) {
             }
         });
         console.log(`${vendasDoSorteio.length} vendas carregadas do banco para o jogo.`);
-    for (const nome of nomesDemonstracao(jogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
+    for (const participante of participantesVirtuais(jogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
         const bC = [];
         const qtdCartelasBot = gerarNumerosAleatorios(1, MIN_CARTELAS_POR_BOT, MAX_CARTELAS_POR_BOT)[0] || MIN_CARTELAS_POR_BOT;
         for(let k=0; k<qtdCartelasBot; k++) bC.push(gerarDadosCartela(numeroDoSorteio));
 
-        jogadores[`bot_${gerarIdUnico()}`] = { nome, demonstracao: true, isBot: true, cartelas: bC };
+        jogadores[`bot_${gerarIdUnico()}`] = { ...participante, isBot: true, cartelas: bC };
     }
 
     // SALVA O ESTADO
@@ -1647,10 +1649,6 @@ async function sortearNumero() {
         return;
     }
 
-    // Uma venda real sempre tem prioridade, inclusive após reconexão.
-    if (Object.values(jogadores).some(j => !j.isBot)) {
-        for (const [id, j] of Object.entries(jogadores)) if (j.isBot) delete jogadores[id];
-    }
     const idSorteio = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
     const indiceSorteado = randomInt(0, numerosDisponiveis.length);
     const num = numerosDisponiveis.splice(indiceSorteado, 1)[0];
@@ -1691,7 +1689,7 @@ async function sortearNumero() {
             clearInterval(intervaloSorteio);
             intervaloSorteio = null;
             estadoJogo = 'ANUNCIANDO_VENCEDOR';
-            const linhas = vencedores[0].isBot
+            const linhas = jogadores[vencedores[0].sid]?.demonstracao
                 ? Object.values(jogadores).flatMap(j => j.linhasDemo || [])
                 : await Vencedor.find({ sorteio_id: idSorteio, premio: 'Linha' }).lean();
             const vencedoresLinha = linhas.map(v => ({
@@ -1749,7 +1747,7 @@ async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTot
     const partes = dividirPremio(vencedores, premioTotal);
     if (!partes.length) return [];
     // Upsert por rodada, prêmio e cartela evita duplicar registros numa repetição.
-    const demonstracao = partes.every(v => v.isBot);
+    const demonstracao = partes.every(v => v.isBot && jogadores[v.sid]?.demonstracao);
     if (demonstracao && premio === 'Linha') {
         for (const v of partes) {
             const participante = jogadores[v.sid];
@@ -1765,7 +1763,7 @@ async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTot
                 cartela_id: v.cartela.c_id, valor_premio: v.valor,
                 premio_total: v.premioTotal, quantidade_vencedores: partes.length,
                 numero_decisivo: numerosSorteados[numerosSorteados.length - 1],
-                status_pagamento: 'Pendente', timestamp: new Date()
+                status_pagamento: v.isBot ? 'Virtual' : 'Pendente', timestamp: new Date()
             } },
             upsert: true
         }
@@ -2077,7 +2075,12 @@ io.on('connection', async (socket) => {
                 return;
             }
             if (!socket.connected) return;
-            for (const [id, j] of Object.entries(jogadores)) if (j.isBot) delete jogadores[id];
+            for (const j of Object.values(jogadores)) {
+                if (j.isBot && j.demonstracao) {
+                    j.nome += ' (virtual)';
+                    j.demonstracao = false;
+                }
+            }
 
             // Mantém a compra anterior quando a mesma conexão abre outra venda.
             const anterior = jogadores[socket.id];
@@ -2156,10 +2159,12 @@ async function recuperarPartidaSalva(salvo) {
         };
     }
     // Restaura os mesmos bots e cartelas, sem gerar novos participantes.
-    for (const [id, bot] of Object.entries(vendas.length || salvo.estado === 'ESPERANDO' ? {} : (salvo.bots || {}))) {
+    for (const [id, bot] of Object.entries(salvo.estado === 'ESPERANDO' ? {} : (salvo.bots || {}))) {
         if (bot && bot.isBot && id.startsWith('bot_')) {
-            if (!bot.demonstracao) bot.nome = 'Participante ' + id.slice(4);
-            bot.demonstracao = true;
+            bot.demonstracao = vendas.length === 0;
+            if (!bot.demonstracao && !bot.nome?.endsWith(' (virtual)')) {
+                bot.nome = (bot.nome || 'Participante ' + id.slice(4)) + ' (virtual)';
+            }
             recuperados[id] = bot;
         }
     }

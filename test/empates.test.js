@@ -107,14 +107,14 @@ test('vencedor único continua recebendo o prêmio integral',async()=>{
     assert.equal([...h.records.values()][0].valor_premio,100);
     assert.equal(h.events.find(e=>e.event==='voceGanhouCartelaCheia').data.premioValor,'100.00');
 });
-test('especial premia apenas vendas reais, incluindo manuais',async()=>{
+test('especial inclui bots identificados e vendas manuais',async()=>{
     const bot=player('bot',[card('bot','special')],{isBot:true});
     const h=fixture({special:true,players:{a:player('a',[card('a','special')]),bot_a:bot,
         manual:player('manual',[card('manual','special')],{isManual:true})}});
     await h.ctx.sortearNumero();
-    assert.equal(h.records.size,2);
+    assert.equal(h.records.size,3);
     assert.equal([...h.records.values()].reduce((n,r)=>n+r.valor_premio,0),150);
-    assert.equal(h.ctx.jogadores.bot_a,undefined);
+    assert.equal(h.ctx.jogadores.bot_a,bot);
     assert.equal(h.events.filter(e=>e.sid&&e.event==='voceGanhouCartelaCheia').length,1);
 });
 test('repetir gravação reutiliza os mesmos registros e valores',async()=>{
@@ -130,19 +130,22 @@ test('falha ao gravar não anuncia ganhadores nem encerra premiação',async()=>
     assert.equal(h.events.some(e=>e.event.includes('Ganhou')),false);
     assert.equal(h.ctx.sorteioEmProcessamento,false);
 });
-test('linha simulada não gera pagamento e não concorre com vendas reais',async()=>{
-    const h=fixture({phase:'JOGANDO_LINHA',players:{bot:{...player('bot',[card('bot',500,true)]),isBot:true}}});
+test('demonstração não paga e bots identificados respeitam a reserva de linha',async()=>{
+    const h=fixture({phase:'JOGANDO_LINHA',players:{bot:{...player('bot',[card('bot',500,true)]),isBot:true,demonstracao:true}}});
     await h.ctx.sortearNumero(); assert.equal(h.records.size,0);
     assert.equal(h.ctx.jogadores.bot.linhasDemo.length,1);
     const sem=fixture({phase:'JOGANDO_LINHA',players:{real:player('a',[card('a',500,true)])}});
-    sem.ctx.jogadores.bot=h.ctx.jogadores.bot;
+    sem.ctx.jogadores.bot=player('Ana Silva (virtual)',[card('bot',500,true)],{isBot:true});
     sem.ctx.ofertaRodada=()=>({linha:100,cheia:100,reservada:true});
     await sem.ctx.sortearNumero(); assert.equal(sem.records.size,1);
     assert.equal([...sem.records.values()][0].nome,'a');
     const aberta=fixture({phase:'JOGANDO_LINHA',players:sem.ctx.jogadores});
-    aberta.ctx.jogadores.bot=h.ctx.jogadores.bot;
+
     await aberta.ctx.sortearNumero();
-    assert.deepEqual([...aberta.records.values()].map(r=>r.valor_premio),[100]);
+    assert.deepEqual([...aberta.records.values()].map(r=>r.valor_premio),[50,50]);
+    const porNome = new Map([...aberta.records.values()].map(r=>[r.nome,r.status_pagamento]));
+    assert.equal(porNome.get('a'), 'Pendente');
+    assert.equal(porNome.get('Ana Silva (virtual)'), 'Virtual');
 });
 test('linha horizontal, vertical e ambas as diagonais com centro livre',()=>{
     const {checarVencedorLinha}=fixture().ctx;

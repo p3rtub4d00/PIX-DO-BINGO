@@ -105,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 await carregarStatus();
                 if (!ofertaAtual) throw new Error('Atualize o painel para consultar os prêmios.');
-                if (!confirm(`Linha: ${ofertaAtual.linha > 0 ? formatarBRL(ofertaAtual.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaAtual.cheia)}. Preço por cartela: ${formatarBRL(ofertaAtual.preco)}. Somente jogadores reais participam de rodadas com vendas. Vale horizontal, vertical ou uma das duas diagonais. Informe ao comprador. Confirmar venda?`)) return;
+                if (!confirm(`Linha: ${ofertaAtual.linha > 0 ? formatarBRL(ofertaAtual.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaAtual.cheia)}. Preço por cartela: ${formatarBRL(ofertaAtual.preco)}. Participantes virtuais controlados pelo sistema podem disputar a cartela cheia e a linha, salvo reserva da linha aos jogadores reais. Vale horizontal, vertical ou uma das duas diagonais. Informe ao comprador. Confirmar venda?`)) return;
                 const response = await fetch('/cambista/gerar-cartelas', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },

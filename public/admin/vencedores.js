@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td class="col-acao">
                     ${vencedor.status_pagamento === 'Pendente' 
                         ? `<button class="btn-pagar" data-id="${vencedor.id}">Marcar como Pago</button>`
-                        : `<button class="btn-pago" disabled>Pago</button>`
+                        : vencedor.status_pagamento === 'Virtual' ? 'Sem pagamento' : `<button class="btn-pago" disabled>Pago</button>`
                     }
                 </td>
             `;
