@@ -104,10 +104,16 @@ document.addEventListener('DOMContentLoaded', () => {
         if (rotulo) rotulo.textContent = `Prêmios do sorteio #${data.rodada_oferta || '—'} (cartelas à venda)`;
         const aviso = document.getElementById('oferta-compra-regular');
         if (aviso) aviso.textContent = 'Você ganha com uma linha horizontal, vertical ou diagonal ou com a cartela cheia.';
-        const avisoCheckout = document.getElementById('oferta-checkout-regular');
-        if (avisoCheckout && !currentPaymentId) {
-            avisoCheckout.textContent = `Linha: ${ofertaRegular.linha > 0 ? formatarBRL(ofertaRegular.linha) : 'não disponível'}. Cartela cheia: ${formatarBRL(ofertaRegular.cheia)}. ${ofertaRegular.reservada ? 'Linha exclusiva para jogadores reais nesta rodada.' : 'Jogadores reais e bots identificados disputam a linha.'} Ao atingir a meta de vendas, a próxima rodada regular aberta para vendas reserva a linha aos reais. Sem compradores, a reserva passa adiante. Pix confirmado após o início pode aguardar outra rodada com os mesmos prêmios e regra de linha. Consulte em Minhas compras.`;
-        }
+        const regra = ofertaRegular.reservada
+            ? 'Exclusiva para jogadores reais nesta rodada.'
+            : 'Jogadores reais e bots identificados disputam a linha.';
+        const linha = `Linha: ${formatarBRL(ofertaRegular.linha)}. ${regra}`;
+        const resumo = document.getElementById('resumo-premios');
+        if (resumo) resumo.textContent = `${linha} Cartela cheia: ${formatarBRL(ofertaRegular.cheia)} para jogadores reais e bots identificados.`;
+        const mobile = document.getElementById('mobile-linha');
+        if (mobile) mobile.textContent = `Jogadores reais e bots identificados disputam a cartela cheia. ${linha}`;
+        const regraLinha = document.getElementById('regra-linha');
+        if (regraLinha) regraLinha.textContent = regra;
         if(indexPremioCheiaEl) indexPremioCheiaEl.textContent = formatarBRL(data.premio_cheia);
 
         const novoPreco = parseFloat(data.preco_cartela);
@@ -258,8 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnJogueAgora.addEventListener('click', () => {
             console.log("Botão 'Jogue Agora!' (Regular) clicado.");
             TIPO_COMPRA_ATUAL = 'regular';
-            document.getElementById('oferta-checkout-regular')?.removeAttribute('hidden');
-            if(modalTitulo) modalTitulo.textContent = 'Complete seu Pedido';
+            if(modalTitulo) modalTitulo.textContent = 'Complete seu pedido';
             
             modal.style.display = 'flex';
             atualizarPrecoTotalModal();
@@ -271,7 +276,6 @@ document.addEventListener('DOMContentLoaded', () => {
         btnJogueEspecial.addEventListener('click', () => {
             console.log("Botão 'Jogue Agora!' (Especial) clicado.");
             TIPO_COMPRA_ATUAL = 'especial';
-            document.getElementById('oferta-checkout-regular')?.setAttribute('hidden', '');
             if(modalTitulo) modalTitulo.textContent = 'Sorteio Especial';
             
             modal.style.display = 'flex';
