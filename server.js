@@ -35,6 +35,7 @@ const { comProtecaoRegular } = require('./lib/proteger-rodada');
 const { PADRAO, validarProgramacao, escolherConfiguracao, versaoProgramacao } = require('./lib/programacao-premios');
 const { criarGestorMeta, mesmaOferta } = require('./lib/meta-linha');
 const { validarWebhookMP } = require('./lib/validar-webhook-mp');
+const { criarModelos: criarModelosMP, criarGestorMercadoPago, conferirRecebedor, registrarRotasMercadoPago } = require('./lib/mercadopago-oauth');
 const { criarGestorEspeciais, instante: instanteEspecial, podeVender: podeVenderEspecial, publicos: especiaisPublicos } = require('./lib/especiais-agendados');
 
 // --- CONEXÃO COM MONGODB ---
@@ -102,6 +103,7 @@ const VendaSchema = new mongoose.Schema({
     tipo_venda: { type: String, required: true },
     cartelas_json: String,
     payment_id: String,
+    mp_conta_id: String,
     manual_pedido_hash: String,
     oferta_aguardada: mongoose.Schema.Types.Mixed,
     especial_atrasado: Boolean,
@@ -165,6 +167,7 @@ const TransacaoCredito = mongoose.model('TransacaoCredito', TransacaoCreditoSche
 // Pagamentos Pendentes
 const PagamentoPendenteSchema = new mongoose.Schema({
     payment_id: { type: String, required: true, unique: true },
+    mp_conta_id: String,
     socket_id: String,
     dados_compra_json: String,
     preco_unitario_centavos: Number,
@@ -220,6 +223,7 @@ const AdvertisementSchema = new mongoose.Schema({
         default: 'pending_payment'
     },
     payment_id: { type: String, index: true },
+    mp_conta_id: String,
     payment_status: { type: String, default: 'pending' },
     origem: { type: String, enum: ['self_service','manual'], default: 'self_service' },
     data_inicio: Date,
@@ -272,8 +276,12 @@ const io = new Server(server);
 const PORTA = process.env.PORT || 3000;
 
 // Mercado Pago
-const MERCADOPAGO_ACCESS_TOKEN = process.env.MERCADOPAGO_ACCESS_TOKEN;
-const mpClient = new MercadoPagoConfig({ accessToken: MERCADOPAGO_ACCESS_TOKEN, options: { timeout: 5000 } });
+const gestorMP = criarGestorMercadoPago({ ...criarModelosMP(mongoose) });
+async function clienteMP(registro) {
+    const contexto = registro ? await gestorMP.paraPagamento(registro) : await gestorMP.paraNovaCobranca();
+    const client = new MercadoPagoConfig({ accessToken: contexto.accessToken, options: { timeout: 5000 } });
+    return { payment: new Payment(client), contaId: contexto.contaId, contexto };
+}
 const MERCADOPAGO_WEBHOOK_SECRET = process.env.MERCADOPAGO_WEBHOOK_SECRET;
 
 function formatarDataBR(date) {
@@ -363,13 +371,16 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
 
         if (reqBody.type === 'payment') {
             const paymentId = reqBody.data.id;
-            const payment = new Payment(mpClient);
+            const pendente = await PagamentoPendente.findOne({ payment_id: paymentId });
+            const anuncio = pendente ? null : await Advertisement.findOne({ payment_id: String(paymentId) });
+            if (!pendente && !anuncio) return res.sendStatus(200);
+            const { payment, contexto } = await clienteMP(pendente || anuncio);
             
             try {
                 const pag = await payment.get({ id: paymentId });
+                conferirRecebedor(pag, contexto);
 
                 if (pag.status === 'approved') {
-                    const pendente = await PagamentoPendente.findOne({ payment_id: paymentId });
                     
                     if (pendente) {
                         const compraConfirmada = conferirValorPagoPix(pendente, pag);
@@ -389,6 +400,7 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                                     tipo_venda: 'Online',
                                     acesso_hash: pendente.acesso_hash,
                                     payment_id: paymentId,
+                                    mp_conta_id: pendente.mp_conta_id || 'legacy',
                                     cambista_id: cambistaId
                                 };
 
@@ -419,7 +431,6 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                         }));
                         console.log(`Venda confirmada #${novaVenda._id} via Webhook.`);
                     } else {
-                        const anuncio = await Advertisement.findOne({ payment_id: String(paymentId) });
                         if (anuncio && anuncio.payment_status !== 'approved') {
                             anuncio.payment_status = 'approved';
                             anuncio.status = anuncio.imagens?.length ? 'pending_approval' : 'awaiting_upload';
@@ -683,8 +694,9 @@ async function expirarAnuncios() {
 async function sincronizarPagamentoAnuncio(anuncio) {
     if (!anuncio?.payment_id || anuncio.payment_status === 'approved') return anuncio;
     try {
-        const payment = new Payment(mpClient);
+        const { payment, contexto } = await clienteMP(anuncio);
         const pag = await payment.get({ id: anuncio.payment_id });
+        conferirRecebedor(pag, contexto);
         anuncio.payment_status = pag.status || anuncio.payment_status;
         if (pag.status === 'approved') {
             anuncio.valor_pago = Number(pag.transaction_amount || anuncio.valor_pago || 0);
@@ -737,7 +749,7 @@ app.post('/api/ads/create-payment', async (req, res) => {
             origem: 'self_service'
         });
 
-        const payment = new Payment(mpClient);
+        const { payment, contaId } = await clienteMP();
         const body = {
             transaction_amount: Number(plano.preco),
             description: `Publicidade Pix do Bingo - ${plano.nome}`,
@@ -752,6 +764,7 @@ app.post('/api/ads/create-payment', async (req, res) => {
         const response = await payment.create({ body });
 
         anuncio.payment_id = String(response.id);
+        anuncio.mp_conta_id = contaId;
         await anuncio.save();
 
         res.json({
@@ -1034,6 +1047,7 @@ function checkAdmin(req, res, next) {
 }
 
 app.get('/admin/session', checkAdmin, (req, res) => res.json({ success: true }));
+registrarRotasMercadoPago({ app, checkAdmin, gestor: gestorMP });
 
 app.post('/api/acesso/manual', limitarCodigoManual, async (req, res) => {
     try {
@@ -2042,7 +2056,7 @@ io.on('connection', async (socket) => {
             const precoSalvo = congelarPrecoPix(quantidade, ofertaCompra.preco ?? PRECO_CARTELA);
             const total = precoSalvo.valor_total_centavos / 100;
             
-            const payment = new Payment(mpClient);
+            const { payment, contaId } = await clienteMP();
             const body = {
                 transaction_amount: total,
                 description: `Compra ${quantidade} cartelas`,
@@ -2057,7 +2071,7 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra, oferta: ofertaCompra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar, ...precoSalvo },
+                { mp_conta_id: contaId, socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra, oferta: ofertaCompra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar, ...precoSalvo },
                 { upsert: true }
             );
             
@@ -2087,7 +2101,7 @@ io.on('connection', async (socket) => {
             const precoSalvo = congelarPrecoPix(quantidade, especial.preco);
             const total = precoSalvo.valor_total_centavos / 100;
             
-            const payment = new Payment(mpClient);
+            const { payment, contaId } = await clienteMP();
             const body = {
                 transaction_amount: total,
                 description: `${especial.nome} - ${quantidade} cartelas`,
@@ -2103,7 +2117,7 @@ io.on('connection', async (socket) => {
             
             await PagamentoPendente.updateOne(
                 { payment_id: pid },
-                { socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar,
+                { mp_conta_id: contaId, socket_id: socket.id, dados_compra_json: JSON.stringify({ nome, telefone, quantidade, refCode, tipo_compra: dados.tipo_compra }), acesso_hash: acessoHash, cambista_id: cambistaIdParaSalvar,
                     sorteio_id_especial: especialOriginal, ...precoSalvo },
                 { upsert: true }
             );

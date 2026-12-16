@@ -42,7 +42,7 @@ function fixture({savedId=original,metadataId,existing=false,tipo='especial',spe
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
         app:{post:(url,middleware,fn)=>{handler=fn;}},express:{raw:()=>()=>{}},
         validarWebhookMP: () => true, // Assinatura é exercitada nos testes específicos do webhook.
-        MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{},Payment:class{async get(){return payment;}},
+        MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{}, clienteMP:async()=>({payment:new ctx.Payment(),contaId:'42',contexto:{}}), conferirRecebedor:()=>{},Payment:class{async get(){return payment;}},
         PagamentoPendente:{findOne:async()=>p,deleteOne:async()=>{removed++;}},
         Venda:{findOne:async q=>[...sales.values()].find(v=>match(v,q))||null,
             create:async doc=>{sales.set(doc._id,doc);return doc;}},
@@ -92,7 +92,7 @@ test('checkout captura identificador antes da API e ignora campo enviado pelo na
         comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,
         hashAcesso: require('../lib/acesso-cartelas').hashAcesso,
         socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
-        process:{env:{BASE_URL:'https://example.test'}},mpClient:{},PRECO_CARTELA_ESPECIAL_ATUAL:'10.00',
+        process:{env:{BASE_URL:'https://example.test'}},mpClient:{}, clienteMP:async()=>({payment:new ctx.Payment(),contaId:'42',contexto:{}}), conferirRecebedor:()=>{},PRECO_CARTELA_ESPECIAL_ATUAL:'10.00',
         SORTEIO_ESPECIAL_DATAHORA:original,validarIdentificadorEspecial,congelarPrecoPix,
         Payment:class{async create({body}){
             bodies.push(body);ctx.SORTEIO_ESPECIAL_DATAHORA=alterado;
@@ -108,6 +108,7 @@ test('checkout captura identificador antes da API e ignora campo enviado pelo na
         sorteio_id_especial:'falso'},r=>{result=r;});
     assert.equal(result.success,true);
     assert.equal(saved[0].sorteio_id_especial,original);
+    assert.equal(saved[0].mp_conta_id,'42');
     assert.equal(bodies[0].metadata.sorteio_id_especial,original);
     assert.equal(saved[0].valor_total_centavos,2000);
 });

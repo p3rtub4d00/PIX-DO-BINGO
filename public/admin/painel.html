@@ -51,6 +51,19 @@
         </section>
 
 
+        <section class="card admin-section" id="mercadopago">
+            <h2>Conta de recebimento · Mercado Pago</h2>
+            <p>Conecte a conta do responsável por este bingo para receber os Pix de cartelas e anúncios.</p>
+            <p id="mp-conexao-info" role="status" aria-live="polite">Consultando conexão...</p>
+            <div class="programacao-acoes">
+                <button type="button" id="mp-conectar" disabled>Conectar Mercado Pago</button>
+                <button type="button" id="mp-desconectar" hidden disabled>Desconectar conta</button>
+                <button type="button" id="mp-atualizar">Atualizar conexão</button>
+            </div>
+            <p id="mp-conexao-mensagem" role="status" aria-live="polite"></p>
+            <p>Ao trocar a conta, apenas os novos Pix usam o novo recebedor. Os Pix já gerados continuam na conta original.</p>
+        </section>
+
         <section class="card admin-section" id="venda-presencial">
             <h2>Cartelas para venda presencial</h2>
             <p>Gere as cartelas e registre a venda no sorteio correspondente.</p>
@@ -201,6 +214,7 @@
     <script src="painel.js?v=multiplos-especiais1"></script>
 <script src="/admin/acessos.js"></script>
 <script src="/admin/especiais-agendados.js?v=1"></script>
+<script src="/admin/mercadopago.js?v=20261216"></script>
 </body>
 
 </html>

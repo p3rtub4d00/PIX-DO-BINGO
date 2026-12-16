@@ -56,7 +56,7 @@ function webhook(p,paid=payment()) {
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
         app:{post:(url,middleware,fn)=>{handler=fn;}},express:{raw:()=>()=>{}},
         validarWebhookMP: () => true, // Fixture financeira representa uma notificação já autenticada.
-        MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{},
+        MERCADOPAGO_WEBHOOK_SECRET:undefined,mpClient:{}, clienteMP:async()=>({payment:new ctx.Payment(),contaId:'42',contexto:{}}), conferirRecebedor:()=>{},
         Payment:class {async get(){return paid;}},
         PagamentoPendente:{findOne:async()=>removed?null:p,deleteOne:async()=>{removed++;}},
         Venda:{
@@ -124,7 +124,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
             comProtecaoEspecial: require('../lib/proteger-especial-vendido').comProtecaoEspecial,
             hashAcesso: require('../lib/acesso-cartelas').hashAcesso,
             socket:{id:'socket',on:(event,fn)=>{handlers[event]=fn;}},
-            process:{env:{BASE_URL:'https://example.test'}},mpClient:{},
+            process:{env:{BASE_URL:'https://example.test'}},mpClient:{}, clienteMP:async()=>({payment:new ctx.Payment(),contaId:'42',contexto:{}}), conferirRecebedor:()=>{},
             PRECO_CARTELA:'5.00',PRECO_CARTELA_ESPECIAL_ATUAL:'10.00',congelarPrecoPix,
             SORTEIO_ESPECIAL_DATAHORA:'special',validarIdentificadorEspecial,
             Payment:class { async create({body}) {
@@ -140,6 +140,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
         await handlers[evento]({especialId:'special',ofertaEspecial:{valor:1000,preco:10,datahora:'2099-12-25T20:00'},oferta:{linha:100,cheia:500},acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
             preco_unitario_centavos:1,valor_total_centavos:1},r=>{result=r;});
         assert.equal(result.success,true);
+        assert.equal(saved[0].mp_conta_id,'42');
         const unit=evento==='criarPagamento'?500:1000;
         assert.equal(saved[0].preco_unitario_centavos,unit);
         assert.equal(saved[0].valor_total_centavos,unit*2);
