@@ -55,10 +55,11 @@
         a.download = `premio-${texto(p.sorteio_id)}-${texto(p._id || p.cartela_id)}`.replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf';
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return true;
     }
     function imprimir(p) {
         const janela = window.open('', '_blank');
-        if (!janela) { window.alert('Permita abrir a janela de impressão ou utilize Baixar PDF.'); return; }
+        if (!janela) { window.alert('Permita abrir a janela de impressão ou utilize Baixar PDF.'); return false; }
         janela.opener = null;
         janela.document.title = 'Comprovante de premiação - Pix do Bingo';
         const style = janela.document.createElement('style');
@@ -67,6 +68,7 @@
         const pre = janela.document.createElement('pre'); pre.textContent = linhas(p).join('\n'); janela.document.body.appendChild(pre);
         const button = janela.document.createElement('button'); button.textContent = 'Imprimir comprovante'; button.onclick = () => janela.print(); janela.document.body.appendChild(button);
         janela.focus(); janela.print();
+        return true;
     }
     root.BingoComprovante = {linhas, pdf, baixar, imprimir};
 })(typeof window !== 'undefined' ? window : globalThis);

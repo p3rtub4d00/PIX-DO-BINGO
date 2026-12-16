@@ -602,7 +602,7 @@ document.addEventListener('DOMContentLoaded', () => {
         modalPremios.style.display = 'flex';
 
         let htmlInterno = `
-            <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-content premios-modal" style="max-width: 600px;">
                 <span class="modal-close" id="modal-premios-fechar">&times;</span>
                 <h2 class="title-gradient">Meus Prêmios</h2>
                 <div id="modal-meus-premios-lista">
@@ -623,10 +623,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="sorteio-qtd">Sorteio #${escaparDado(premio.sorteio_id)} (Nome: ${escaparDado(premio.nome)})</span>
                             <span class="sorteio-telefone">Telefone: ${escaparDado(premio.telefone || 'Não registrado')}</span>
                             <span class="sorteio-data">Data: ${escaparDado(premio.data_formatada)}</span>
-                            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
-                                <button type="button" data-comprovante="baixar" data-premio="${indice}">Baixar PDF</button>
-                                <button type="button" data-comprovante="imprimir" data-premio="${indice}">Imprimir comprovante</button>
-                            </div>
+                            ${premio.comprovante_emitido_em ? '<span class="comprovante-emitido">✓ Comprovante já emitido</span>' : `<div class="comprovante-acoes">
+                                <button class="comprovante-btn comprovante-baixar" type="button" data-comprovante="baixar" data-premio="${indice}"><span aria-hidden="true">↓</span> Baixar PDF</button>
+                                <button class="comprovante-btn comprovante-imprimir" type="button" data-comprovante="imprimir" data-premio="${indice}">Imprimir comprovante</button>
+                            </div>`}
                         </div>
                         <span class="status-pagamento ${statusClasse}" style="font-size: 0.9em; flex-shrink: 0;">${escaparDado(premio.status_pagamento)}</span>
                     </div>
@@ -663,8 +663,31 @@ document.addEventListener('DOMContentLoaded', () => {
             if (acao) {
                 const premio = premios[Number(acao.dataset.premio)];
                 if (premio && window.BingoComprovante) {
-                    if (acao.dataset.comprovante === 'baixar') window.BingoComprovante.baixar(premio);
-                    else window.BingoComprovante.imprimir(premio);
+                    const grupo = acao.closest('.comprovante-acoes');
+                    if (grupo.dataset.ocupado) return;
+                    grupo.dataset.ocupado = '1';
+                    try {
+                        const resultado = acao.dataset.comprovante === 'baixar'
+                            ? window.BingoComprovante.baixar(premio)
+                            : window.BingoComprovante.imprimir(premio);
+                        if (resultado === false) { delete grupo.dataset.ocupado; return; }
+                        premio.comprovante_emitido_em = new Date().toISOString();
+                        const aviso = document.createElement('span');
+                        aviso.className = 'comprovante-emitido';
+                        aviso.textContent = '✓ Comprovante já emitido';
+                        grupo.replaceWith(aviso);
+                        socket.timeout(10000).emit('registrarComprovantePremio', {
+                            premioId: premio._id, telefone: premio.telefone,
+                            acessoToken: window.bingoAcesso.token()
+                        }, (erro, resposta) => {
+                            if (erro || !resposta?.success) {
+                                aviso.textContent = 'Comprovante emitido. Não foi possível salvar essa informação; consulte novamente mais tarde.';
+                            }
+                        });
+                    } catch (error) {
+                        delete grupo.dataset.ocupado;
+                        alert('Não foi possível emitir o comprovante. Tente novamente.');
+                    }
                 }
                 return;
             }

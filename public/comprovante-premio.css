@@ -1,0 +1,18 @@
+.premios-modal .comprovante-acoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;width:100%}
+.premios-modal .comprovante-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:11px 16px;border:1px solid transparent;border-radius:10px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.3;cursor:pointer;transition:background .15s,box-shadow .15s}
+.premios-modal .comprovante-baixar{background:#087b55;color:#fff;box-shadow:0 3px 8px #087b5520}
+.premios-modal .comprovante-baixar:hover{background:#066543}
+.premios-modal .comprovante-imprimir{background:#eef7f3;color:#14583f;border-color:#c1dfd1}
+.premios-modal .comprovante-imprimir:hover{background:#dfeee6}
+.premios-modal .comprovante-btn:focus-visible{outline:3px solid #0c8961;outline-offset:3px}
+.premios-modal .comprovante-emitido{display:block;margin-top:14px;color:#24644c;font-size:13px;font-weight:600}
+.premios-modal #modal-meus-premios-lista{max-height:65vh;overflow-y:auto;padding:4px 2px 16px}
+.premios-modal .cartela-info-wrapper{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .premios-modal{padding:24px 18px!important;max-height:90dvh;overflow-y:auto}
+ .premios-modal h2{font-size:25px;padding-right:32px}
+ .premios-modal #modal-meus-premios-lista{max-height:65dvh}
+ .premios-modal .cartela-encontrada-item{flex-direction:column;align-items:stretch;gap:12px;padding:16px}
+ .premios-modal .status-pagamento{align-self:flex-start}
+ .premios-modal .comprovante-btn{flex:1 1 140px;font-size:14px}
+}

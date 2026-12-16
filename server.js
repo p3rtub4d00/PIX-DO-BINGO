@@ -118,6 +118,7 @@ const VencedorSchema = new mongoose.Schema({
     premio_total: Number,
     quantidade_vencedores: Number,
     numero_decisivo: Number,
+    comprovante_emitido_em: Date,
     status_pagamento: { type: String, default: 'Pendente' },
     timestamp: { type: Date, default: Date.now }
 });
@@ -2048,6 +2049,25 @@ io.on('connection', async (socket) => {
         } catch (error) { cb({ success: false, message: 'Não foi possível consultar suas compras. Recupere o acesso neste aparelho.' }); }
     });
     
+    // Apenas o titular com acesso à venda pode registrar a emissão do comprovante.
+    socket.on('registrarComprovantePremio', async (data, cb) => {
+        if (typeof cb !== 'function') return;
+        try {
+            const telefone = telefoneAcesso(data?.telefone);
+            const privado = filtroAcesso(data?.acessoToken);
+            if (!mongoose.isValidObjectId(data?.premioId)) throw new Error('Prêmio inválido');
+            const vendas = await Venda.find({ telefone: filtroTelefone(telefone), ...privado }).select('cartelas_json');
+            const ids = vendas.flatMap(v => lerCartelasDaVenda(v).map(c => String(c.c_id)));
+            const premio = await Vencedor.findOneAndUpdate({
+                _id: data.premioId, telefone: filtroTelefone(telefone), cartela_id: { $in: ids },
+                comprovante_emitido_em: null
+            }, { $set: { comprovante_emitido_em: new Date() } }, { new: true });
+            if (premio) return cb({ success: true });
+            const existente = await Vencedor.findOne({ _id: data.premioId, telefone: filtroTelefone(telefone), cartela_id: { $in: ids } });
+            cb({ success: Boolean(existente?.comprovante_emitido_em) });
+        } catch (error) { cb({ success: false }); }
+    });
+
     socket.on('checarMeusPremios', async (data, cb) => {
         try {
         const telefone = telefoneAcesso(data?.telefone), privado = filtroAcesso(data?.acessoToken);
