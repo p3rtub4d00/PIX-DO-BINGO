@@ -16,3 +16,6 @@
  .premios-modal .status-pagamento{align-self:flex-start}
  .premios-modal .comprovante-btn{flex:1 1 140px;font-size:14px}
 }
+
+.premios-modal .premio-pago-aviso{padding:12px 14px;background:#e5f7ed;border:1px solid #aedbc1;border-radius:10px;color:#175c39;font-size:14px;line-height:1.5;font-weight:600;margin:12px 0 0}
+.premios-modal .premio-pendente-aviso{font-size:13px;color:#64748b;line-height:1.5;margin:12px 0 0}

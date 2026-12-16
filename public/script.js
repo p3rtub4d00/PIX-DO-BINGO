@@ -623,6 +623,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="sorteio-qtd">Sorteio #${escaparDado(premio.sorteio_id)} (Nome: ${escaparDado(premio.nome)})</span>
                             <span class="sorteio-telefone">Telefone: ${escaparDado(premio.telefone || 'Não registrado')}</span>
                             <span class="sorteio-data">Data: ${escaparDado(premio.data_formatada)}</span>
+                            ${premio.status_pagamento === 'Pago' ? '<p class="premio-pago-aviso" role="status">✓ Prêmio pago — confirmado pela administração. Este prêmio já foi quitado.</p>' : '<p class="premio-pendente-aviso">Pagamento pendente. Envie o comprovante à administração para solicitar o recebimento.</p>'}
                             ${premio.comprovante_emitido_em ? '<span class="comprovante-emitido">✓ Comprovante já emitido</span>' : `<div class="comprovante-acoes">
                                 <button class="comprovante-btn comprovante-baixar" type="button" data-comprovante="baixar" data-premio="${indice}"><span aria-hidden="true">↓</span> Baixar PDF</button>
                                 <button class="comprovante-btn comprovante-imprimir" type="button" data-comprovante="imprimir" data-premio="${indice}">Imprimir comprovante</button>
