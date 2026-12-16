@@ -21,7 +21,7 @@ function fixture({ players, phase='JOGANDO_CHEIA', special=false, fail=false }={
     const round=special?'special':500;
     const ctx={
         coletarVencedores, dividirPremio, crypto, Date, ofertaRodada:()=>({linha:100,cheia:100}),
-        jogadores:players || {}, estadoJogo:phase, sorteioEmProcessamento:false,
+        jogadores:players || {}, estadoJogo:phase, sorteioEmProcessamento:false, pausaLinhaAte:0, anuncioLinhaAtual:null,
         numerosSorteados:phase==='JOGANDO_LINHA'?[1,2,3,4]:Array.from({length:23},(_,i)=>i+1),
         numerosDisponiveis:phase==='JOGANDO_LINHA'?[5]:[24], intervaloSorteio:1,
         sorteioEspecialEmAndamento:special, SORTEIO_ESPECIAL_DATAHORA:'special', numeroDoSorteio:500,
@@ -161,3 +161,24 @@ test('prêmio mantém soma exata mesmo com 101 cartelas e poucos centavos',()=>{
     }
 });
 
+
+test('linha pausa quinze segundos, anuncia o nome e retoma sem duplicar o prêmio',async()=>{
+    const h=fixture({players:{a:player('Ana',[card('a',500,true)])},phase:'JOGANDO_LINHA'});
+    let agora=1000;h.ctx.Date=class extends Date {static now(){return agora;}};
+    h.ctx.numerosDisponiveis=[5,6];
+    await h.ctx.sortearNumero();
+    const anuncio=h.events.find(e=>e.event==='anuncioPremio').data[0];
+    assert.equal(anuncio.nome,'Ana');assert.equal(anuncio.premio,'Linha');assert.equal(anuncio.pausaAte,16000);
+    assert.equal(h.events.find(e=>e.event==='voceGanhouLinha').data.nome,'Ana');
+    await h.ctx.sortearNumero();assert.equal(h.ctx.numerosSorteados.length,5);
+    agora=16001;await h.ctx.sortearNumero();assert.equal(h.ctx.numerosSorteados.at(-1),6);
+    assert.equal(h.events.filter(e=>e.event==='anuncioPremio').length,1);
+});
+test('cartela cheia anuncia nome e chamadas posteriores não sorteiam outra bola',async()=>{
+    const h=fixture({players:{a:player('Maria',[card('a')])}});
+    h.ctx.numerosDisponiveis=[24,25];await h.ctx.sortearNumero();
+    const antes=h.ctx.numerosSorteados.length;await h.ctx.sortearNumero();
+    assert.equal(h.ctx.numerosSorteados.length,antes);
+    assert.equal(h.events.find(e=>e.event==='anuncioPremio').data[0].nome,'Maria');
+    assert.equal(h.events.find(e=>e.event==='voceGanhouCartelaCheia').data.nome,'Maria');
+});

@@ -238,6 +238,8 @@ const GameStateSchema = new mongoose.Schema({
     bots: { type: mongoose.Schema.Types.Mixed, default: {} },
     premio_linha_forcado: mongoose.Schema.Types.Mixed,
     sorteio_premio_linha_automatico: mongoose.Schema.Types.Mixed,
+    pausa_linha_ate: Number,
+    anuncio_linha: mongoose.Schema.Types.Mixed,
     resultado_final: mongoose.Schema.Types.Mixed
 });
 const GameState = mongoose.model('GameState', GameStateSchema);
@@ -529,6 +531,8 @@ async function salvarEstadoJogo() {
                 bots: Object.fromEntries(Object.entries(jogadores).filter(([, jogador]) => jogador.isBot)),
                 premio_linha_forcado: premioLinhaForcado,
                 sorteio_premio_linha_automatico: sorteioComPremioLinhaAutomatico,
+                pausa_linha_ate: pausaLinhaAte,
+                anuncio_linha: anuncioLinhaAtual,
                 resultado_final: resultadoFinalAtual
             },
             { upsert: true }
@@ -1363,6 +1367,8 @@ let jogadores = {};
 let sorteioComPremioLinhaAutomatico = null;
 let premioLinhaForcado = null;
 let sorteioEmProcessamento = false;
+let pausaLinhaAte = 0;
+let anuncioLinhaAtual = null;
 
 
 function gerarIdUnico() { return Math.random().toString(36).substring(2, 6); }
@@ -1548,6 +1554,8 @@ async function iniciarSorteioEspecial() {
         return;
     }
     await prepararOferta(numeroDoSorteio + 1);
+    pausaLinhaAte = 0;
+    anuncioLinhaAtual = null;
     sorteioEspecialEmAndamento = true;
     sorteioComPremioLinhaAutomatico = null;
     premioLinhaForcado = null;
@@ -1585,6 +1593,8 @@ async function iniciarNovaRodada(vendasDoSorteio) {
 
     sorteioComPremioLinhaAutomatico = null;
     premioLinhaForcado = null;
+    pausaLinhaAte = 0;
+    anuncioLinhaAtual = null;
     
     numerosDisponiveis = Array.from({length:75}, (_,i)=>i+1);
     numerosSorteados = [];
@@ -1641,7 +1651,7 @@ async function iniciarNovaRodada(vendasDoSorteio) {
 }
 
 async function sortearNumero() {
-    if (sorteioEmProcessamento) return;
+    if (sorteioEmProcessamento || Date.now() < pausaLinhaAte) return;
     sorteioEmProcessamento = true;
 
     try {
@@ -1681,6 +1691,7 @@ async function sortearNumero() {
         const vencedores = premioDaRodada > 0 ? coletarVencedores(elegiveis, idSorteio,
             cartela => checarVencedorLinha(cartela, numerosSorteados)) : [];
         if (vencedores.length) {
+            pausaLinhaAte = Date.now() + 15000;
             await premiarCartelasEmpatadas(idSorteio, 'Linha', vencedores, premioDaRodada);
             estadoJogo = 'JOGANDO_CHEIA';
             await salvarEstadoJogo();
@@ -1785,6 +1796,11 @@ async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTot
         nome: v.nome, cartelaId: v.cartela.c_id, valor: v.valor,
         quantidadeVencedores: partes.length
     }));
+    const anuncio = { sorteioId, premio, vencedores: resumo,
+        nome: [...new Set(resumo.map(v => v.nome))].join(', '),
+        numerosSorteados: [...numerosSorteados], pausaAte: premio === 'Linha' ? pausaLinhaAte : null };
+    if (premio === 'Linha') anuncioLinhaAtual = anuncio;
+    io.emit('anuncioPremio', anuncio);
     const porSocket = new Map();
     for (const v of partes) {
         if (v.isBot || v.isManual || !io.sockets.sockets.has(v.sid)) continue;
@@ -1795,6 +1811,7 @@ async function premiarCartelasEmpatadas(sorteioId, premio, vencedores, premioTot
     for (const [sid, minhas] of porSocket) {
         const primeira = minhas[0];
         io.to(sid).emit(evento, {
+            nome: primeira.nome,
             cartelaGanhadora: primeira.cartela, indiceCartela: primeira.indiceCartela,
             premioValor: (minhas.reduce((total, v) => total + v.valorCentavos, 0) / 100).toFixed(2),
             quantidadeVencedores: partes.length,
@@ -1849,6 +1866,8 @@ async function concluirRodada(vencedor, socketId, { notificarVencedor = true } =
     jogadores = {};
     io.emit('contagemJogadores', getContagemJogadores());
     resultadoFinalAtual = null;
+    pausaLinhaAte = 0;
+    anuncioLinhaAtual = null;
     tempoRestante = DURACAO_ESPERA_ATUAL;
     estadoJogo = "ESPERANDO";
     await emitirOfertas();
@@ -1890,6 +1909,7 @@ io.on('connection', async (socket) => {
         demonstracao: cont.demonstracao,
         jogadoresReais: cont.reais,
         ultimosVencedores: ultimos,
+        anuncioLinha: anuncioLinhaAtual,
         numerosSorteados: numerosSorteados, // Manda o histórico para quem reconecta
         resultadoFinal: resultadoFinalAtual && Number(resultadoFinalAtual.exibirAte) > Date.now()
             ? resultadoFinalAtual
@@ -2202,6 +2222,8 @@ async function recuperarPartidaSalva(salvo) {
     if (especial) SORTEIO_ESPECIAL_DATAHORA = especialId;
     premioLinhaForcado = null; // Nunca retoma direcionamento de números de versões antigas.
     sorteioComPremioLinhaAutomatico = salvo.sorteio_premio_linha_automatico ?? null;
+    pausaLinhaAte = Number(salvo.pausa_linha_ate) || 0;
+    anuncioLinhaAtual = salvo.anuncio_linha || null;
     resultadoFinalAtual = salvo.resultado_final || null;
 
     if (intervaloSorteio) clearInterval(intervaloSorteio);
@@ -2249,5 +2271,6 @@ async function inicializarMetaLinha(salvo) {
     console.error('Falha ao recuperar partida; sorteio não iniciado:', e.message);
     process.exit(1);
 });
+
 
 

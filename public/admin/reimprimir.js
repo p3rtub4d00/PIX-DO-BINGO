@@ -36,7 +36,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             card.appendChild(grid);
             card.appendChild(texto('div', 'Meus jogos • Consulte pelo telefone cadastrado para acompanhar o sorteio.', 'mini-cartela-footer'));
-            card.appendChild(texto('div', 'Reimpressão da cartela original. Atenção: em caso de prêmio (Linha ou Cheia), entre em contato pelo WhatsApp 69 99908-3361 para resgatar. O pagamento do prêmio pode demorar até 48h.', 'mini-cartela-footer'));
+            card.appendChild(texto('div', 'Reimpressão da cartela original. Atenção: em caso de prêmio (Linha ou Cheia), entre em contato pelo WhatsApp (69) 99969-5779 para resgatar. O pagamento do prêmio pode demorar até 48h.', 'mini-cartela-footer'));
             container.appendChild(card);
         }
         info.textContent = `Venda #${data.vendaId} · ${data.cartelas.length} cartela(s) original(is). Nenhuma nova venda foi gerada.`;

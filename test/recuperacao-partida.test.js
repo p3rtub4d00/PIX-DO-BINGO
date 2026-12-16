@@ -15,7 +15,7 @@ function setup(sales = [], fail = false) {
         jogadores: {}, estadoJogo: 'ESPERANDO', numeroDoSorteio: 500, numerosSorteados: [],
         numerosDisponiveis: [], tempoRestante: 20, DURACAO_ESPERA_ATUAL: 20,
         sorteioEspecialEmAndamento: false, SORTEIO_ESPECIAL_DATAHORA: 'config-especial',
-        premioLinhaForcado: null, sorteioComPremioLinhaAutomatico: null, resultadoFinalAtual: null,
+        premioLinhaForcado: null, sorteioComPremioLinhaAutomatico: null, resultadoFinalAtual: null, pausaLinhaAte:0, anuncioLinhaAtual:null,
         intervaloSorteio: null, TEMPO_ENTRE_NUMEROS: 3000, sortearNumero() {},
         setInterval: (fn, ms) => { intervals.push({ fn, ms, players: Object.keys(ctx.jogadores).length }); return 42; },
         clearInterval() {}, setTimeout: (fn, ms) => { timeouts.push({ fn, ms }); },
@@ -106,4 +106,14 @@ test('loop principal aguarda inicialização antes de qualquer alteração na pa
         verificarSorteioEspecial:() => { throw Error('não deve executar durante recuperação'); } };
     vm.runInNewContext(loop,ctx);
     assert.doesNotThrow(() => callback());
+});
+
+
+test('reinício preserva a pausa e o anúncio da linha sem repetir a premiação',async()=>{
+ const h=setup();const pausa=Date.now()+15000;
+ const anuncio={nome:'Ana',premio:'Linha',sorteioId:500,pausaAte:pausa};
+ await h.ctx.recuperarPartidaSalva(saved({estado:'JOGANDO_CHEIA',pausa_linha_ate:pausa,anuncio_linha:anuncio}));
+ assert.equal(h.ctx.pausaLinhaAte,pausa);assert.equal(h.ctx.anuncioLinhaAtual.nome,'Ana');
+ await h.ctx.salvarEstadoJogo();assert.equal(h.snapshots[0].pausa_linha_ate,pausa);
+ assert.equal(h.snapshots[0].anuncio_linha.nome,'Ana');
 });

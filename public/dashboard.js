@@ -86,6 +86,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let filaAnimacaoNumeros = [];
     let animacaoNumeroEmAndamento = false;
     let timerAnimacaoNumero = null;
+    let versaoAnimacao = 0;
+    let timerAnuncioVencedor = null;
+    let nomesPremiados = {};
+    let ultimaChaveAnuncio = null;
     let anunciosComerciais = [];
     let indiceAnuncioComercial = 0;
     let timerAnuncioComercial = null;
@@ -96,20 +100,22 @@ document.addEventListener('DOMContentLoaded', () => {
     let synth = window.speechSynthesis || null; 
     let voces = [];
     
+    function falar(texto) {
+        if (!somAtivo || !synth) return;
+        try {
+            synth.cancel();
+            const voz = new SpeechSynthesisUtterance(texto);
+            voz.lang = "pt-BR";
+            if (voces.length) voz.voice = voces[0];
+            synth.speak(voz);
+        } catch (e) { console.error("Erro voz:", e); }
+    }
+
     if (synth) {
         function carregarVozes() { try { voces = synth.getVoices().filter(v => v.lang.startsWith('pt')); } catch (e){} }
         carregarVozes();
         if (speechSynthesis.onvoiceschanged !== undefined) speechSynthesis.onvoiceschanged = carregarVozes;
 
-        function falar(texto) {
-            if (!somAtivo || !synth) return;
-            try { 
-                synth.cancel(); 
-                const utterThis = new SpeechSynthesisUtterance(texto); 
-                if (voces.length > 0) utterThis.voice = voces[0];
-                synth.speak(utterThis); 
-            } catch (e) { console.error("Erro voz:", e); }
-        }
 
         if (btnToggleSom) {
             btnToggleSom.addEventListener('click', () => {
@@ -179,6 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function mostrarResultadoFinal(data, { anunciar = true } = {}) {
         if (!data || !resultadoFinalOverlay) return;
 
+        interromperAnimacaoNumeros(data.numerosSorteados);
         const vencedor = data.vencedor || {};
         const linha = data.vencedorLinha || {};
         const empatados = Array.isArray(data.vencedores) ? data.vencedores : [];
@@ -227,9 +234,9 @@ document.addEventListener('DOMContentLoaded', () => {
         atualizarContador();
         timerResultadoFinal = setInterval(atualizarContador, 250);
 
-        if (anunciar && typeof falar === 'function') {
+        if (anunciar && ultimaChaveAnuncio !== `${data.sorteioId}:Cartela Cheia`) {
             falar(empatados.length > 1
-                ? `Bingo encerrado! Prêmio de ${formatarBRL(vencedor.valor)} dividido entre ${empatados.length} cartelas vencedoras.`
+                ? `Bingo encerrado! Prêmio de ${formatarBRL(vencedor.valor)} dividido entre ${empatados.map(v => v.nome).join(', ')}.`
                 : `Bingo encerrado! Parabéns ${vencedor.nome || 'ao ganhador'}. Prêmio de ${formatarBRL(vencedor.valor)}.`);
         }
     }
@@ -379,8 +386,8 @@ document.addEventListener('DOMContentLoaded', () => {
             return premio.includes('cheia') || premio.includes('bingo');
         });
 
-        if (vencedorLinhaEl) vencedorLinhaEl.textContent = linhas.map(v => v.nome).join(', ') || 'Aguardando...';
-        if (vencedorCheiaEl) vencedorCheiaEl.textContent = cheias.map(v => v.nome).join(', ') || 'Aguardando...';
+        if (vencedorLinhaEl) vencedorLinhaEl.textContent = nomesPremiados.Linha || linhas.map(v => v.nome).join(', ') || 'Aguardando...';
+        if (vencedorCheiaEl) vencedorCheiaEl.textContent = nomesPremiados['Cartela Cheia'] || cheias.map(v => v.nome).join(', ') || 'Aguardando...';
     }
 
     function atualizarListaVencedores(vencedores, anunciar = false) {
@@ -456,6 +463,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function interromperAnimacaoNumeros(numeros) {
+        versaoAnimacao++;
+        if (timerAnimacaoNumero) clearTimeout(timerAnimacaoNumero);
+        timerAnimacaoNumero = null;
+        filaAnimacaoNumeros = [];
+        animacaoNumeroEmAndamento = false;
+        if (tvMachineEl) tvMachineEl.classList.remove('is-shuffling', 'is-revealing');
+        if (Array.isArray(numeros)) atualizarGloboSorteados(numeros);
+    }
+
     function finalizarAnimacaoNumero(numero) {
         if (ultimoNumeroEl) {
             ultimoNumeroEl.textContent = String(numero);
@@ -478,7 +495,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         falar(`${numero}`);
 
+        const versao = versaoAnimacao;
         setTimeout(() => {
+            if (versao !== versaoAnimacao) return;
             if (tvMachineEl) tvMachineEl.classList.remove('is-revealing');
             if (tvDrawStatusEl) tvDrawStatusEl.textContent = 'AGUARDANDO PRÓXIMA BOLA';
         }, 900);
@@ -487,6 +506,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function processarFilaAnimacaoNumeros() {
         if (animacaoNumeroEmAndamento || filaAnimacaoNumeros.length === 0) return;
 
+        const versao = versaoAnimacao;
         const numero = filaAnimacaoNumeros.shift();
         animacaoNumeroEmAndamento = true;
 
@@ -498,9 +518,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (timerAnimacaoNumero) clearTimeout(timerAnimacaoNumero);
         timerAnimacaoNumero = setTimeout(() => {
+            if (versao !== versaoAnimacao) return;
             finalizarAnimacaoNumero(numero);
 
             setTimeout(() => {
+                if (versao !== versaoAnimacao) return;
                 animacaoNumeroEmAndamento = false;
                 processarFilaAnimacaoNumeros();
             }, 950);
@@ -708,7 +730,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function mostrarAnuncioVencedor(nome, premio) {
+    function mostrarAnuncioVencedor(nome, premio, duracao = 15000) {
         if (!anuncioVencedorOverlay) return;
         
         const tipo = premio.includes('Linha') ? "LINHA BATIDA!" : "BINGO!";
@@ -716,15 +738,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if(anuncioNomeEl) anuncioNomeEl.textContent = nome;
         if (tickerTextoEl) tickerTextoEl.textContent = `🏆 ${tipo} - ${nome}`;
 
-        anuncioEsperaOverlay.classList.add('oculto');
+        anuncioEsperaOverlay?.classList.add('oculto');
+        anuncioVencedorOverlay.style.display = 'flex';
         anuncioVencedorOverlay.classList.add('ativo');
 
-        setTimeout(() => {
+        if (timerAnuncioVencedor) clearTimeout(timerAnuncioVencedor);
+        timerAnuncioVencedor = setTimeout(() => {
             anuncioVencedorOverlay.classList.remove('ativo');
             if (ultimoEstadoConhecido === 'ESPERANDO') {
                 anuncioEsperaOverlay.classList.remove('oculto');
             }
-        }, 8000);
+        }, duracao);
     }
 
     function iniciarSlider() {
@@ -754,12 +778,18 @@ document.addEventListener('DOMContentLoaded', () => {
         if(jogadoresTotalEl) jogadoresTotalEl.textContent = data.jogadoresOnline || '--';
         
         atualizarEstadoVisual(data.estado);
+        nomesPremiados = {};
         atualizarListaVencedores(data.ultimosVencedores, false);
         atualizarListaVencedoresEspera(data.ultimosVencedores);
         atualizarGloboSorteados(data.numerosSorteados);
         atualizarPremios(data.configuracoes, data.sorteioId);
         atualizarCardSorteioEspecial(data.configuracoes);
         atualizarVencedoresCarousel(data.ultimosVencedores);
+        if (data.anuncioLinha) {
+            nomesPremiados.Linha = data.anuncioLinha.nome;
+            if (vencedorLinhaEl) vencedorLinhaEl.textContent = data.anuncioLinha.nome;
+            if (Number(data.anuncioLinha.pausaAte) > Date.now()) anunciarPremio(data.anuncioLinha, false);
+        }
         atualizarFaixaPromocional(data.configuracoes);
         if (data.resultadoFinal) {
             mostrarResultadoFinal(data.resultadoFinal, { anunciar: false });
@@ -800,26 +830,30 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     socket.on('novoNumeroSorteado', (n) => {
-        enfileirarNumeroSorteado(n);
+        if (!resultadoFinalVisivel && ultimoEstadoConhecido !== 'ANUNCIANDO_VENCEDOR') enfileirarNumeroSorteado(n);
     });
 
     socket.on('contagemJogadores', (d) => { if(jogadoresTotalEl) jogadoresTotalEl.textContent = d.total; });
-    socket.on('resultadoDemonstracao', ({ premio, vencedores }) => {
-        mostrarAnuncioVencedor(vencedores.map(v => v.nome).join(', '), premio);
-    });
-    socket.on('atualizarVencedores', (vencedores, resultado) => {
+    function anunciarPremio(data, narrar = true) {
+        if (!data || !Array.isArray(data.vencedores)) return;
+        const nome = data.nome || [...new Set(data.vencedores.map(v => v.nome))].join(', ');
+        nomesPremiados[data.premio] = nome;
+        const el = data.premio === 'Linha' ? vencedorLinhaEl : vencedorCheiaEl;
+        if (el) el.textContent = nome;
+        interromperAnimacaoNumeros(data.numerosSorteados);
+        if (tvDrawStatusEl) tvDrawStatusEl.textContent = data.premio === 'Linha' ? 'PAUSADO PARA ANUNCIAR A LINHA' : 'SORTEIO ENCERRADO';
+        const chave = `${data.sorteioId}:${data.premio}`;
+        if (ultimaChaveAnuncio === chave) return;
+        ultimaChaveAnuncio = chave;
+        const duracao = data.premio === 'Linha' ? Math.max(1000, (Number(data.pausaAte) || Date.now() + 15000) - Date.now()) : 15000;
+        mostrarAnuncioVencedor(nome, data.premio, duracao);
+        if (narrar) falar(`${data.premio === 'Linha' ? 'Linha batida' : 'Bingo! Cartela cheia'}. Parabéns ${nome}!`);
+    }
+    socket.on('anuncioPremio', data => anunciarPremio(data));
+    socket.on('atualizarVencedores', (vencedores) => {
         atualizarListaVencedores(vencedores, false);
         atualizarListaVencedoresEspera(vencedores);
         atualizarVencedoresCarousel(vencedores);
-
-        if (!Array.isArray(vencedores) || vencedores.length === 0) return;
-        const v = resultado?.vencedores?.length ? {
-            nome: resultado.vencedores.map(v => `${v.nome}: ${formatarBRL(v.valor)}`).join(', '),
-            premio: resultado.premio
-        } : vencedores[0];
-        const textoPremio = (v.premio || '').includes('Linha') ? 'Linha' : 'Bingo';
-        falar(`Vencedor da ${textoPremio}: ${v.nome}`);
-        mostrarAnuncioVencedor(v.nome, v.premio || 'Cartela Cheia');
     });
 
 // --- CORREÇÃO: Escuta ambos os nomes de evento para Quase Lá ---
@@ -828,6 +862,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     socket.on('iniciarJogo', () => {
         ocultarResultadoFinal();
+        interromperAnimacaoNumeros();
+        nomesPremiados = {};
+        ultimaChaveAnuncio = null;
         gerarGlobo();
 
         if (timerAnimacaoNumero) {
@@ -862,4 +899,5 @@ document.addEventListener('DOMContentLoaded', () => {
     iniciarSlider();
     iniciarVencedoresCarousel();
 });
+
 

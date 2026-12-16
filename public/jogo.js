@@ -392,7 +392,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resultadoMensagem.textContent = `Você ganhou na linha! ${data.quantidadeVencedores > 1 ? "O prêmio foi dividido entre " + data.quantidadeVencedores + " cartelas. " : ""}O jogo continua valendo Cartela Cheia.`;
         
         preencherComprovante(data, data.indiceCartela, 'Linha');
-        falar("Parabéns, você ganhou a linha!"); 
+        falar(`Parabéns ${data.nome || nomeJogador || ""}, você ganhou a linha!`); 
         
         btnBaixarComprovante.style.display = 'block'; 
         modalResultado.style.display = 'flex';
@@ -418,7 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resultadoMensagem.textContent = `Você ganhou na cartela cheia! ${data.quantidadeVencedores > 1 ? "O prêmio foi dividido entre " + data.quantidadeVencedores + " cartelas. " : ""}Salve seu comprovante com o valor recebido.`;
         
         preencherComprovante(data, data.indiceCartela, 'Cartela Cheia');
-        falar("BINGO! Parabéns, você ganhou a cartela cheia!"); 
+        falar(`BINGO! Parabéns ${data.nome || nomeJogador || ""}, você ganhou a cartela cheia!`); 
         
         btnBaixarComprovante.style.display = 'block'; 
         btnResultadoFechar.textContent = "Voltar ao Início";
@@ -573,4 +573,5 @@ document.addEventListener('DOMContentLoaded', () => {
     carregarCartelasJogoViaHttp();
 
 });
+
 

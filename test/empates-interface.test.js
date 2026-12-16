@@ -33,7 +33,7 @@ test('telão apresenta nomes e valores de todos os empatados e preserva resultad
     const ctx={
         resultadoFinalOverlay:{classList:{add(){}},setAttribute(){}},
         anuncioEsperaOverlay:null,anuncioVencedorOverlay:null,timerResultadoFinal:null,
-        resultadoFinalVisivel:false,
+        resultadoFinalVisivel:false, ultimaChaveAnuncio:null, interromperAnimacaoNumeros(){},
         renderizarNumerosFinais(){},formatarBRL:v=>'R$ '+Number(v||0).toFixed(2),
         clearInterval(){},setInterval:()=>1,falar(){},ocultarResultadoFinal(){}
     };
@@ -61,4 +61,5 @@ test('histórico público mantém todos os empatados mesmo acima do limite de de
     assert.equal(result.length,12);
     assert.equal(result[11].cartelaId,'11');
 });
+
 
