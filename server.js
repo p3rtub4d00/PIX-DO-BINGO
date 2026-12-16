@@ -28,6 +28,7 @@ const { lerPagina, paginacaoAdmin } = require('./lib/paginacao-admin');
 const { filtroBuscaVendas } = require('./lib/busca-vendas');
 const { consultarCartelasManuais } = require('./lib/consultar-cartelas-manuais');
 const { hashAcesso, podeAcessarVenda, filtroAcesso, telefoneAcesso, filtroTelefone } = require('./lib/acesso-cartelas');
+const { codigoManual, vincularManual } = require('./lib/acesso-manual');
 const { segredoSessao, prepararAdmin } = require('./lib/credenciais-seguras');
 const { criarLimiteAcesso } = require('./lib/limite-acesso');
 const { comProtecaoRegular } = require('./lib/proteger-rodada');
@@ -248,6 +249,8 @@ app.set('trust proxy', 1);
 const limitarLogin = criarLimiteAcesso({ Model: LimiteAcesso, namespace: 'login', obterConta: req => req.body?.usuario });
 const limitarRecuperacao = criarLimiteAcesso({ Model: LimiteAcesso, namespace: 'recuperacao',
     obterConta: req => req.body?.telefone, maxIP: 20, maxConta: 3, janelaMs: 60 * 60 * 1000 });
+const limitarCodigoManual = criarLimiteAcesso({ Model: LimiteAcesso, namespace: 'codigo-manual',
+    obterConta: req => String(req.body?.telefone || '').replace(/\D/g, '').slice(-11) });
 const server = http.createServer(app);
 const io = new Server(server);
 const PORTA = process.env.PORT || 3000;
@@ -970,6 +973,15 @@ function checkAdmin(req, res, next) {
 
 app.get('/admin/session', checkAdmin, (req, res) => res.json({ success: true }));
 
+app.post('/api/acesso/manual', limitarCodigoManual, async (req, res) => {
+    try {
+        if (await vincularManual(Venda, req.body, numeroDoSorteio)) return res.json({ success: true });
+        res.status(400).json({ success: false, message: 'Confira o telefone e o código da compra recente. Se já usou o código em outro aparelho, solicite a recuperação de acesso.' });
+    } catch (error) {
+        res.status(error.status === 400 ? 400 : 503).json({ success: false, message: 'Não foi possível vincular a venda manual. Confira o telefone e tente novamente.' });
+    }
+});
+
 app.post('/api/acesso/solicitar', limitarRecuperacao, async (req, res) => {
     try {
         const token_hash = hashAcesso(req.body?.acessoToken), telefone = telefoneAcesso(req.body?.telefone);
@@ -1081,7 +1093,8 @@ app.post('/admin/gerar-cartelas', checkAdmin, async (req, res) => {
                 telefone: venda.telefone, isManual: true, cartelas };
             io.emit('contagemJogadores', getContagemJogadores());
         }
-        return res.json(cartelas);
+        const codigo = venda.acesso_hash ? null : codigoManual(venda);
+        return res.json(codigo ? cartelas.map(c => ({ ...c, codigoManual: codigo })) : cartelas);
     } catch (error) {
         if (![400, 409, 503].includes(error.status)) console.error('Erro ao gerar cartelas manuais:', error.message);
         return res.status([400, 409, 503].includes(error.status) ? error.status : 503).json({
@@ -1980,6 +1993,14 @@ io.on('connection', async (socket) => {
         try {
         const privado = filtroAcesso(data?.acessoToken);
         const telefone = telefoneAcesso(data?.telefone);
+        const token_hash = hashAcesso(data.acessoToken);
+        const aprovado = await SolicitacaoAcesso.exists({ telefone, token_hash, estado: 'aprovado',
+            expira_em: { $gt: new Date() } });
+        if (aprovado) {
+            await Venda.updateMany({ telefone: filtroTelefone(telefone), tipo_venda: 'Manual',
+                tipo_sorteio: 'regular', sorteio_id: { $gte: numeroDoSorteio - 5 },
+                acessos_hashes: { $ne: token_hash } }, { $addToSet: { acessos_hashes: token_hash } });
+        }
         const vendas = await Venda.find({ 
             telefone: filtroTelefone(telefone),
             $and: [privado],
@@ -1992,6 +2013,8 @@ io.on('connection', async (socket) => {
         
         const formatadas = vendas.map(v => ({
             id: v.id,
+            emAndamento: v.tipo_sorteio === 'regular' && v.sorteio_id === numeroDoSorteio &&
+                !sorteioEspecialEmAndamento && estadoJogo.startsWith('JOGANDO'),
             sorteio_id: v.sorteio_id,
             sorteio_id_especial: v.sorteio_id_especial,
             quantidade_cartelas: v.quantidade_cartelas,

@@ -197,6 +197,13 @@
         <div><span class="section-eyebrow">ÁREA DO PARTICIPANTE</span><h2>Meus jogos</h2><p>Consulte cartelas compradas e prêmios pelo telefone cadastrado.</p></div>
       </div>
       <form id="form-recuperar-cartelas" class="lookup-form">
+        <details style="grid-column:1/-1">
+          <summary style="cursor:pointer">Comprei uma cartela manual</summary>
+          <p>Na primeira consulta, informe o código privado impresso e o telefone da compra. Sem código, use “Recuperar acesso neste aparelho”.</p>
+          <label class="phone-field">Código da compra
+            <input id="codigo-compra-manual" maxlength="19" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+          </label>
+        </details>
         <div class="phone-field"><i class="fa-brands fa-whatsapp"></i><input type="tel" id="modal-telefone-recuperar" placeholder="Seu telefone com DDD" required></div>
         <button type="submit" id="btn-recuperar-cartelas" class="btn-lookup primary">Ver cartelas</button>
         <button type="button" id="btn-solicitar-acesso" class="btn-lookup">Recuperar acesso neste aparelho</button>
@@ -284,7 +291,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/acesso-cliente.js"></script>
-<script src="/script.js?v=demo1"></script>
+<script src="/script.js?v=acesso1"></script>
 <script>
 (function(){
   const basePriceEl=document.getElementById('index-preco-cartela');

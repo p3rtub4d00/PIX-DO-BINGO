@@ -15,6 +15,7 @@ function fixture(options = {}) {
     const scope = { app: { post(route, auth, callback) { handler = callback; } }, checkAdmin() {},
         precoRodada:()=>options.PRECO_CARTELA===undefined?'0.10':options.PRECO_CARTELA, mesmaCotacao:require('../lib/meta-linha').mesmaOferta, comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta, ofertaRodada:()=>({linha:100,cheia:500}), validarVendaManual, registrarVendaManual, PRECO_CARTELA: '0.10', sorteioEspecialEmAndamento: false,
         estadoJogo: 'ESPERANDO', numeroDoSorteio: 40,
+        codigoManual: require('../lib/acesso-manual').codigoManual,
         gerarCartelaRegular(id) { generated++; return { s_id: id, c_id: generated }; },
         Venda: { async findById(id) { return saved.find(v => v._id === id); },
             async create(data) { saved.push(data); return data; } },
@@ -70,6 +71,20 @@ test('limites válidos, preço em centavos e registro no sorteio correto', async
     }
     const h = fixture({ estadoJogo: 'SORTEANDO' });
     await h.request({ quantidade: 1, nome: 'Teste' }); assert.equal(h.saved[0].sorteio_id, 41);
+});
+
+test('painel entrega código por venda sem gravá-lo nas cartelas do sorteio', async () => {
+    const h = fixture();
+    const body = { nome:'Teste', telefone:'(11) 91234-5678', quantidade:2 };
+    const primeira = await h.request(body);
+    const segunda = await h.request(body);
+    const codigo = primeira.data[0].codigoManual;
+    assert.match(codigo, /^[A-F0-9]{4}(-[A-F0-9]{4}){3}$/);
+    assert.equal(primeira.data[1].codigoManual, codigo);
+    assert.equal(segunda.data[0].codigoManual, codigo);
+    assert.equal(h.saved.length, 1);
+    assert.equal(h.saved[0].cartelas_json.includes(codigo), false);
+    assert.equal(Object.values(h.jogadores)[0].cartelas[0].codigoManual, undefined);
 });
 
 test('sorteio especial continua bloqueando geração manual', async () => {

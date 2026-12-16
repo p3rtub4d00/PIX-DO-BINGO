@@ -532,9 +532,9 @@ document.addEventListener('DOMContentLoaded', () => {
                            Ver Cartelas (Especial)
                        </button>`;
                 } else {
-                    botaoHtml = eProximoSorteio 
+                    botaoHtml = eProximoSorteio || venda.emAndamento
                         ? `<button class="btn-comprar btn-entrar-jogo btn-destaque" data-venda-id="${venda.id}" data-nome="${escaparDado(venda.nome_jogador)}">
-                               Entrar na Sala de Espera
+                               ${venda.emAndamento ? 'Entrar no jogo' : 'Entrar na Sala de Espera'}
                            </button>`
                         : `<span class="jogo-encerrado-info">Jogo Encerrado</span>`;
                 }
@@ -564,7 +564,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             });
         } else {
-            htmlInterno += `<p>Nenhuma compra recente encontrada para este telefone.</p>`;
+            htmlInterno += `<p>Nenhuma compra recente disponível neste aparelho. Para compras manuais, informe o código em “Comprei uma cartela manual” ou use “Recuperar acesso neste aparelho”.</p>`;
         }
 
         htmlInterno += `
@@ -664,9 +664,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (formRecuperar && inputTelefoneRecuperar && btnRecuperar && socket) {
         
-        formRecuperar.addEventListener('submit', (e) => {
+        formRecuperar.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const telefone = inputTelefoneRecuperar.value.trim();
+            const telefone = inputTelefoneRecuperar.value.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
             
             if (!/^\d{10,11}$/.test(telefone.replace(/\D/g,''))) {
                 alert("Telefone inválido. Digite apenas números, incluindo o DDD (Ex: 69999658548).");
@@ -677,19 +677,35 @@ document.addEventListener('DOMContentLoaded', () => {
             if (btnChecarPremios) btnChecarPremios.disabled = true;
             btnRecuperar.textContent = 'Buscando...';
 
-            sessionStorage.setItem('bingo_usuario_telefone', telefone);
-
-            socket.emit('buscarCartelasPorTelefone', { telefone }, (data) => {
+            try {
+                sessionStorage.setItem('bingo_usuario_telefone', telefone);
+                const campo = document.getElementById('codigo-compra-manual');
+                const codigo = campo?.value.trim();
+                if (codigo) {
+                    const resposta = await fetch('/api/acesso/manual', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ telefone, codigo, acessoToken: window.bingoAcesso.token() })
+                    });
+                    const resultado = await resposta.json();
+                    if (!resposta.ok || !resultado.success) throw new Error(resultado.message || 'Confira o código da venda.');
+                    campo.value = '';
+                }
+                const data = await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => reject(new Error('A consulta demorou. Tente novamente.')), 15000);
+                    socket.emit('buscarCartelasPorTelefone', { telefone }, resposta => {
+                        clearTimeout(timer);
+                        resolve(resposta);
+                    });
+                });
+                if (!data?.success) throw new Error(data?.message || 'Erro ao buscar cartelas.');
+                criarModalResultados(data.vendas, data.proximoSorteioId);
+            } catch (erro) {
+                alert(erro.message);
+            } finally {
                 btnRecuperar.disabled = false;
                 if (btnChecarPremios) btnChecarPremios.disabled = false;
                 btnRecuperar.textContent = 'Ver Minhas Compras';
-
-                if (data.success) {
-                    criarModalResultados(data.vendas, data.proximoSorteioId);
-                } else {
-                    alert(data.message || 'Erro ao buscar cartelas.');
-                }
-            });
+            }
         });
 
     } else {
