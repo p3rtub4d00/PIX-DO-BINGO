@@ -1,0 +1,101 @@
+/* Ajustes exclusivos para celulares; o CSS do telão permanece intacto. */
+@media (max-width: 767px) {
+  html:has(body.premium-dashboard){height:auto!important;max-height:none!important;min-height:100%;overflow-x:hidden!important;overflow-y:auto!important}
+  body.premium-dashboard{position:relative!important;inset:auto!important;width:100%!important;min-width:0!important;height:auto!important;max-height:none!important;min-height:100dvh!important;overflow-x:hidden!important;overflow-y:auto!important;display:block!important}
+  .premium-dashboard *, .premium-dashboard *::before, .premium-dashboard *::after{box-sizing:border-box}
+  .premium-dashboard .dashboard-header{height:auto!important;min-height:100px;padding:14px 12px!important;grid-template-columns:minmax(0,1fr) auto!important;gap:12px!important;position:relative!important}
+  .premium-dashboard .dashboard-header>.tv-brand{min-width:0;transform:none!important;justify-self:start}
+  .premium-dashboard .dashboard-header .tv-brand-mark{width:38px;height:38px;flex-shrink:0}
+  .premium-dashboard .dashboard-header .tv-brand b,.premium-dashboard .dashboard-header .tv-brand strong{font-size:17px!important;line-height:1.1}
+  .premium-dashboard .tv-round-meta{grid-column:1/-1;grid-row:2;text-align:left!important;min-width:0}
+  .premium-dashboard .tv-round-meta>strong{font-size:13px!important;white-space:normal!important;overflow-wrap:anywhere}
+  .premium-dashboard .tv-round-meta>span{display:none}
+  .premium-dashboard .header-controls{grid-column:2;grid-row:1;gap:8px!important;justify-content:end!important;min-width:0}
+  .premium-dashboard #dash-estado-header{font-size:10px!important;white-space:normal!important;max-width:126px;padding:8px!important;text-align:center;line-height:1.3}
+  .premium-dashboard #btn-toggle-som{width:44px!important;height:44px!important;min-width:44px;font-size:20px!important}
+  .premium-dashboard #dash-faixa-promocional{height:42px!important;font-size:14px!important;max-width:100%;overflow:hidden}
+  .premium-dashboard .dashboard-main-fullscreen.reference-tv-layout{display:block!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;padding:12px!important;overflow:visible!important;margin:0!important}
+  .premium-dashboard .reference-tv-stage{display:flex!important;flex-direction:column!important;width:100%!important;height:auto!important;min-height:0!important;overflow:visible!important;gap:12px!important}
+  .premium-dashboard .reference-tv-info{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;width:100%!important;height:auto!important;min-width:0!important;min-height:0!important;padding:12px!important;overflow:visible!important}
+  .premium-dashboard .tv-info-box{min-width:0!important;padding:12px!important;height:auto!important;margin:0!important}
+  .premium-dashboard .tv-info-box>small{font-size:10px!important;line-height:1.4}
+  .premium-dashboard .tv-info-box>strong{font-size:19px!important;line-height:1.3;overflow-wrap:anywhere;white-space:normal}
+  .premium-dashboard .tv-info-box>span{font-size:12px!important;flex-wrap:wrap;gap:4px;line-height:1.5}
+  .premium-dashboard .tv-info-box>span>b{font-size:16px!important}
+  .premium-dashboard .tv-winners{grid-column:1/-1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important}
+  .premium-dashboard .tv-winner-card{min-width:0;padding:12px!important;margin:0!important;height:auto!important}
+  .premium-dashboard .tv-winner-card>span{font-size:9px!important;line-height:1.5}
+  .premium-dashboard .tv-winner-card>strong{font-size:13px!important;white-space:normal!important;overflow-wrap:anywhere}
+  .premium-dashboard .tv-qr-primary{grid-column:1/-1;display:block!important;margin:0!important;padding:0!important;height:auto!important;min-height:0!important;background:transparent!important;border:0!important}
+  .premium-dashboard .tv-qr-primary .tv-qr-copy,.premium-dashboard .tv-qr-primary img{display:none!important}
+  .premium-dashboard .tv-qr-primary .tv-qr-link{display:block!important;width:100%!important;height:auto!important;min-height:44px!important;padding:13px!important;border-radius:10px!important;background:#19d786!important;text-align:center;color:#06291e!important;text-decoration:none;font-size:14px;font-weight:800}
+  .premium-dashboard .tv-qr-primary .tv-qr-link::after{content:'Comprar cartelas'}
+  .premium-dashboard .reference-tv-machine{display:flex!important;flex-direction:column!important;width:100%!important;height:auto!important;min-height:240px!important;overflow:visible!important;padding:16px 12px!important;gap:12px!important}
+  .premium-dashboard .tv-machine-art{display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;position:relative!important;width:100%!important;height:auto!important;min-height:180px!important;aspect-ratio:auto!important;transform:none!important;margin:0!important}
+  .premium-dashboard .tv-machine-image,.premium-dashboard .tv-mix-zone{display:none!important}
+  .premium-dashboard .tv-machine-art .tv-dynamic-ball{position:relative!important;inset:auto!important;left:auto!important;top:auto!important;width:130px!important;height:130px!important;min-width:130px;transform:none!important;margin:8px auto 18px!important}
+  .premium-dashboard .tv-machine-art .tv-dynamic-ball #dash-ultimo-numero{font-size:58px!important}
+  .premium-dashboard .tv-draw-status{position:static!important;transform:none!important;width:100%!important;font-size:11px!important;text-align:center;white-space:normal!important;line-height:1.4}
+  .premium-dashboard .tv-machine-caption{display:none!important}
+  .premium-dashboard .tv-recent-footer{width:100%!important;min-height:42px!important;height:auto!important;margin:0!important;padding:6px 8px!important;grid-template-columns:auto minmax(0,1fr)!important;gap:8px!important}
+  .premium-dashboard .recent-footer-label{font-size:9px!important}
+  .premium-dashboard .recent-footer-balls{gap:5px!important}
+  .premium-dashboard .recent-footer-balls b{height:30px!important;font-size:13px!important}
+  .premium-dashboard .right-called-numbers{height:auto!important;min-height:0!important;overflow:visible!important;padding:12px!important}
+  .premium-dashboard .right-called-numbers .tv-board-head h3{font-size:13px!important}
+  .premium-dashboard .right-called-numbers #dash-globo-numeros{display:grid!important;grid-template-columns:repeat(10,minmax(0,1fr))!important;grid-template-rows:none!important;grid-auto-rows:32px!important;gap:4px!important;height:auto!important;overflow:visible!important;flex:none!important}
+  .premium-dashboard .right-called-numbers #dash-globo-numeros .dash-globo-numero{font-size:12px!important;min-height:32px!important}
+  .premium-dashboard .tv-support-rail.almost-only{display:block!important;height:auto!important;min-height:0!important;max-height:none!important;margin-top:12px!important;overflow:visible!important}
+  .premium-dashboard .tv-support-rail.almost-only .almost-side.compact{height:auto!important;min-height:96px!important;overflow:visible!important;padding:12px!important}
+  .premium-dashboard .tv-support-rail.almost-only .almost-side.compact>.tv-side-kicker{font-size:12px!important}
+  .premium-dashboard .tv-support-rail.almost-only .almost-side.compact #lista-quase-la{height:auto!important;min-height:40px;grid-template-columns:1fr!important;grid-template-rows:none!important;overflow:visible!important;gap:8px!important}
+  .premium-dashboard #lista-quase-la .quase-item{height:auto!important;min-height:44px!important;font-size:13px!important;padding:10px!important}
+  .premium-dashboard #lista-quase-la .quase-nome{font-size:13px!important;white-space:normal!important;overflow-wrap:anywhere}
+  .premium-dashboard #lista-quase-la .quase-faltam{font-size:14px!important}
+  .premium-dashboard .anuncio-espera-overlay{position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;overflow-x:hidden!important;overflow-y:auto!important;padding:12px!important;align-items:flex-start!important}
+  .premium-dashboard .commercial-wait{display:flex!important;flex-direction:column!important;width:100%!important;height:auto!important;min-height:calc(100dvh - 24px)!important;padding:0!important;gap:14px!important;overflow:visible!important}
+  .premium-dashboard .commercial-wait-head{display:flex!important;flex-wrap:wrap;justify-content:space-between;gap:14px;padding:16px!important;height:auto!important;min-height:0!important}
+  .premium-dashboard .commercial-wait-head>.tv-brand{transform:none!important;max-width:45%}
+  .premium-dashboard .commercial-countdown{min-width:0;flex:1;text-align:center}
+  .premium-dashboard .commercial-countdown>strong{font-size:38px!important}
+  .premium-dashboard .commercial-countdown>span,.premium-dashboard .commercial-countdown>small{font-size:10px!important;white-space:normal!important}
+  .premium-dashboard .commercial-special{width:100%;padding:12px!important;text-align:center}
+  .premium-dashboard .commercial-main{display:flex!important;flex-direction:column!important;height:auto!important;min-height:0!important;gap:14px!important}
+  .premium-dashboard .commercial-ad-stage{width:100%!important;min-height:220px!important;height:260px!important;aspect-ratio:auto!important}
+  .premium-dashboard .commercial-ad-empty h2{font-size:22px!important}
+  .premium-dashboard .commercial-ad-empty p{font-size:13px!important;padding:0 12px;line-height:1.5}
+  .premium-dashboard .commercial-ad-cta{height:auto!important;padding:16px!important;text-align:center}
+  .premium-dashboard .commercial-ad-cta h2{font-size:20px!important}
+  .premium-dashboard .commercial-ad-cta p{font-size:13px!important;line-height:1.5}
+  .premium-dashboard .commercial-ad-cta>a{display:block!important;width:100%!important;height:auto!important;min-height:44px!important;background:#1cd68a!important;color:#06291e!important;text-decoration:none;padding:14px!important;font-size:14px;font-weight:800}
+  .premium-dashboard .commercial-ad-cta>a::after{content:'Ver planos de publicidade'}
+  .premium-dashboard .commercial-ad-cta>a img,.premium-dashboard .commercial-ad-cta>strong{display:none!important}
+  .premium-dashboard .commercial-bottom{display:flex!important;flex-direction:column!important;height:auto!important;gap:12px!important}
+  .premium-dashboard .commercial-info-card{height:auto!important;min-height:76px!important;padding:16px!important;overflow-wrap:anywhere}
+  .premium-dashboard .commercial-info-card.winner strong{font-size:16px!important;white-space:normal!important}
+  .premium-dashboard .commercial-info-card.buy{display:block!important}
+  .premium-dashboard .commercial-info-card.buy div>span{font-size:10px!important}
+  .premium-dashboard .commercial-info-card.buy div>strong{font-size:16px!important}
+  .premium-dashboard .commercial-info-card.buy a{display:block!important;width:100%!important;height:auto!important;background:#1cd68a;padding:12px!important;margin-top:12px;color:#06291e;text-decoration:none;text-align:center;border-radius:8px;font-size:14px;font-weight:800}
+  .premium-dashboard .commercial-info-card.buy a::after{content:'Comprar cartelas'}
+  .premium-dashboard .commercial-info-card.buy a img{display:none!important}
+  .premium-dashboard .resultado-final-overlay{height:100dvh!important;overflow-y:auto!important;overflow-x:hidden!important;padding:12px!important;align-items:flex-start!important}
+  .premium-dashboard .resultado-final-shell{width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;margin:0!important;padding:16px!important;overflow:visible!important}
+  .premium-dashboard .finale-topbar{flex-wrap:wrap;gap:12px}
+  .premium-dashboard .finale-grid{display:flex!important;flex-direction:column!important;gap:16px!important}
+  .premium-dashboard .finale-hero{padding:18px 8px!important;min-height:0!important}
+  .premium-dashboard #finale-winner-name{font-size:30px!important;overflow-wrap:anywhere}
+  .premium-dashboard .finale-meta-row{grid-template-columns:1fr!important}
+  .premium-dashboard .finale-meta-row strong{white-space:normal!important;overflow-wrap:anywhere}
+  .premium-dashboard .finale-details{display:flex!important;flex-direction:column!important}
+  .premium-dashboard .finale-footer{flex-wrap:wrap;gap:8px;font-size:10px!important}
+  .premium-dashboard #anuncio-vencedor-overlay{padding:16px!important;overflow-y:auto!important}
+  .premium-dashboard .anuncio-vencedor-box{min-width:0!important;width:100%!important;max-width:440px!important;padding:24px 16px!important}
+  .premium-dashboard #anuncio-vencedor-nome{font-size:26px!important;overflow-wrap:anywhere}
+}
+@media (max-width:359px){
+  .premium-dashboard .header-controls{gap:4px!important}
+  .premium-dashboard #dash-estado-header{max-width:92px;font-size:9px!important}
+  .premium-dashboard .tv-info-box>strong{font-size:16px!important}
+  .premium-dashboard .right-called-numbers #dash-globo-numeros{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+}

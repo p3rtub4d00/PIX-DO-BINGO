@@ -2,10 +2,11 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Telão | Pix do Bingo</title>
   <meta name="theme-color" content="#061626">
 <link rel="stylesheet" href="dashboard.css?v=ads-space-20261019">
+<link rel="stylesheet" href="/dashboard-mobile.css?v=20261216-1">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -50,7 +51,7 @@
         <span class="cta-kicker"><i class="fa-solid fa-bullhorn"></i> ANUNCIE AQUI</span>
         <h2>Coloque sua marca no telão.</h2>
         <p>Escolha o plano, pague por PIX e envie sua arte pelo celular.</p>
-        <a id="advertise-qr-link" href="/anuncie" target="_blank" rel="noopener noreferrer">
+        <a aria-label="Ver planos de publicidade" id="advertise-qr-link" href="/anuncie" target="_blank" rel="noopener noreferrer">
           <img id="advertise-qr-img" alt="QR Code para anunciar no Pix do Bingo">
         </a>
         <strong>Escaneie e veja os planos</strong>
@@ -70,7 +71,7 @@
           <strong>Compre suas cartelas</strong>
           <small id="espera-qr-url" class="commercial-hidden-url">Carregando link...</small>
         </div>
-        <a id="espera-qr-link" href="/" target="_blank" rel="noopener noreferrer"><img id="espera-qr-img" alt="QR para compra de cartelas"></a>
+        <a aria-label="Comprar cartelas" id="espera-qr-link" href="/" target="_blank" rel="noopener noreferrer"><img id="espera-qr-img" alt="QR para compra de cartelas"></a>
       </div>
     </div>
 
@@ -198,7 +199,7 @@
           <p>Compre suas cartelas pelo celular.</p>
           <small id="dashboard-qr-url">Carregando link...</small>
         </div>
-        <a id="dashboard-qr-link" href="/" target="_blank" rel="noopener noreferrer" class="tv-qr-link">
+        <a aria-label="Comprar cartelas" id="dashboard-qr-link" href="/" target="_blank" rel="noopener noreferrer" class="tv-qr-link">
           <img id="dashboard-qr-img" alt="QR Code para compra de cartelas" loading="lazy">
         </a>
       </section>
