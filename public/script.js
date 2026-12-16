@@ -28,6 +28,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Variáveis Globais para Preço (será atualizada) ---
     let PRECO_CARTELA_ATUAL = 5.00; // Valor padrão inicial
     let PRECO_CARTELA_ESPECIAL_ATUAL = 10.00; // Valor padrão inicial
+    let especiaisDisponiveis = [];
+    let especialSelecionado = null;
     let TIPO_COMPRA_ATUAL = 'regular'; // Controla qual tipo de compra está no modal
 
     // --- Seletores do DOM ---
@@ -114,53 +116,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if(indexPrecoCartelaEl) indexPrecoCartelaEl.textContent = precoFormatado;
         }
         
-        // --- LÓGICA DO SORTEIO ESPECIAL (ATUALIZADA) ---
-        if (data.sorteio_especial_ativo === 'true' && data.sorteio_especial_datahora) {
-            // Se o sorteio especial está ATIVO:
-            
-            // 1. Mostra o box do Sorteio Especial
-            if (especialValorEl) especialValorEl.textContent = formatarBRL(data.sorteio_especial_valor);
-            
-            const dataEspecial = data.sorteio_especial_datahora;
-            if (especialDataEl && dataEspecial) {
-                try {
-                    const dataObj = new Date(dataEspecial);
-                    const dataFormatada = dataObj.toLocaleString('pt-BR', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    });
-                    especialDataEl.textContent = `🗓️ ${dataFormatada} 🕖`;
-                } catch (e) {
-                    especialDataEl.textContent = `🗓️ Data Inválida 🕖`;
-                }
-            } else if (especialDataEl) {
-                especialDataEl.textContent = `🗓️ Data a definir 🕖`;
-            }
+        especiaisDisponiveis = Array.isArray(data.especiais) ? data.especiais : [];
+        renderizarEspeciais();
+        if (premioInfoContainer) premioInfoContainer.style.display = 'block';
 
-            const novoPrecoEspecial = parseFloat(data.sorteio_especial_preco_cartela);
-            if (!isNaN(novoPrecoEspecial) && novoPrecoEspecial > 0) {
-                PRECO_CARTELA_ESPECIAL_ATUAL = novoPrecoEspecial;
-                if(especialPrecoCartelaEl) especialPrecoCartelaEl.textContent = formatarBRL(PRECO_CARTELA_ESPECIAL_ATUAL);
-            }
-            
-            if (premioEspecialContainer) premioEspecialContainer.style.display = 'block'; // Mostra o especial
-            
-            // 2. MOSTRA o box do Sorteio Regular (para testes)
-            if (premioInfoContainer) premioInfoContainer.style.display = 'block'; // <-- ESTA LINHA PERMITE TESTES
-
-        } else {
-            // Se o sorteio especial está INATIVO:
-            
-            // 1. Esconde o box do Sorteio Especial
-            if (premioEspecialContainer) premioEspecialContainer.style.display = 'none'; 
-            
-            // 2. MOSTRA o box do Sorteio Regular
-            if (premioInfoContainer) premioInfoContainer.style.display = 'block';
-        }
-        
         // Recalcula o total no modal (caso esteja aberto e os preços mudem)
         atualizarPrecoTotalModal();
     }
@@ -168,6 +127,38 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- FIM DA MODIFICAÇÃO ---
     // --- ================================================== ---
 
+    function abrirEspecial(id) {
+        const especial = especiaisDisponiveis.find(e => e.id === id);
+        if (!especial) { alert('Este especial não está mais disponível para compra. Atualize a página.'); return; }
+        especialSelecionado = { ...especial };
+        PRECO_CARTELA_ESPECIAL_ATUAL = especial.preco;
+        TIPO_COMPRA_ATUAL = 'especial';
+        if (modalTitulo) modalTitulo.textContent = especial.nome;
+        modal.style.display = 'flex';
+        atualizarPrecoTotalModal();
+        modalNome?.focus();
+    }
+    setInterval(() => {
+        const abertas = especiaisDisponiveis.filter(e => Date.parse(e.datahora + '-04:00') > Date.now());
+        if (abertas.length !== especiaisDisponiveis.length) { especiaisDisponiveis = abertas; renderizarEspeciais(); }
+    }, 10000);
+    function renderizarEspeciais() {
+        if (!premioEspecialContainer) return;
+        premioEspecialContainer.style.display = especiaisDisponiveis.length ? 'block' : 'none';
+        premioEspecialContainer.innerHTML = '<div class="special-tag">★ SORTEIOS ESPECIAIS AGENDADOS</div><div class="especiais-publicos-lista"></div>';
+        const lista = premioEspecialContainer.querySelector('.especiais-publicos-lista');
+        especiaisDisponiveis.forEach(especial => {
+            const card = document.createElement('article'); card.className = 'especial-publico';
+            const nome = document.createElement('h2'); nome.textContent = especial.nome;
+            const valor = document.createElement('div'); valor.className = 'special-value'; valor.textContent = formatarBRL(especial.valor);
+            const data = document.createElement('p'); data.className = 'special-date';
+            data.textContent = new Date(especial.datahora + '-04:00').toLocaleString('pt-BR', { timeZone: 'America/Porto_Velho', dateStyle: 'short', timeStyle: 'short' }) + ' (UTC−4)';
+            const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn-special';
+            btn.textContent = 'Comprar cartelas · ' + formatarBRL(especial.preco); btn.addEventListener('click', () => abrirEspecial(especial.id));
+            const info = document.createElement('small'); info.textContent = 'Prêmio de cartela cheia. Compras exclusivas para este sorteio.';
+            card.append(nome, valor, data, btn, info); lista.append(card);
+        });
+    }
     function atualizarStatusBox(estado, tempo) {
         if (!statusSorteioBox) return;
 
@@ -262,19 +253,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     } else { console.warn("Aviso: Botão 'Jogue Agora' (regular) ou Modal não encontrado."); }
 
-    if (btnJogueEspecial && modal) {
-        btnJogueEspecial.addEventListener('click', () => {
-            console.log("Botão 'Jogue Agora!' (Especial) clicado.");
-            TIPO_COMPRA_ATUAL = 'especial';
-            if(modalTitulo) modalTitulo.textContent = 'Sorteio Especial';
-            
-            modal.style.display = 'flex';
-            atualizarPrecoTotalModal();
-             if(modalNome) modalNome.focus();
-        });
-    } else { console.warn("Aviso: Botão 'Jogue Especial' ou Modal não encontrado."); }
-    
-
     function atualizarPrecoTotalModal() {
         if (!modalQuantidadeInput || !modalPrecoEl || !modalLabelPrecoEl) return;
         
@@ -282,6 +260,13 @@ document.addEventListener('DOMContentLoaded', () => {
             ? PRECO_CARTELA_ESPECIAL_ATUAL 
             : PRECO_CARTELA_ATUAL;
             
+        if (TIPO_COMPRA_ATUAL === 'especial' && especialSelecionado && premioInfoContainer) {
+            const info = document.getElementById('oferta-compra-checkout');
+            if (info) info.textContent = `${especialSelecionado.nome} — Cartela cheia: ${formatarBRL(especialSelecionado.valor)}. Data: ${especialSelecionado.datahora.replace('T', ' ')} (UTC−4).`;
+        } else {
+            const info = document.getElementById('oferta-compra-checkout');
+            if (info) info.textContent = '';
+        }
         modalLabelPrecoEl.textContent = formatarBRL(precoUnitario);
         
         let quantidade = parseInt(modalQuantidadeInput.value);
@@ -328,7 +313,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Pega o código de referência salvo
             const refCodeAtual = sessionStorage.getItem('bingo_ref_code');
 
-            socket.emit(eventoSocket, { nome, telefone, quantidade, refCode: refCodeAtual, oferta: ofertaRegular }, (data) => {
+            socket.emit(eventoSocket, { nome, telefone, quantidade, refCode: refCodeAtual, oferta: ofertaRegular, especialId: especialSelecionado?.id, ofertaEspecial: especialSelecionado }, (data) => {
             // --- ================================================== ---
             // --- FIM DA MODIFICAÇÃO ---
             // --- ================================================== ---
@@ -412,7 +397,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             if (data.aguardandoRodada) {
                 fecharModal();
-                alert('Pagamento confirmado! Sua compra aguarda a próxima rodada com os mesmos prêmios. Consulte a situação em Meus jogos > Minhas compras.');
+                alert(data.especialAtrasado ? 'O Pix deste especial foi confirmado após o início. A compra está registrada para conferência da administração e não participa da rodada em andamento. Entre em contato pelo WhatsApp (69) 99969-5779.' : 'Pagamento confirmado! Sua compra aguarda a próxima rodada com os mesmos prêmios. Consulte a situação em Meus jogos > Minhas compras.');
                 return;
             }
             const nomeSalvo = sessionStorage.getItem('bingo_usuario_nome');
@@ -540,6 +525,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 
                 if (venda.aguardandoRodada) botaoHtml = '<span class="jogo-encerrado-info">Pagamento confirmado. Aguardando rodada com os mesmos prêmios.</span>';
+                if (venda.especialAtrasado) botaoHtml = '<span class="jogo-encerrado-info">Pix confirmado após o início do especial. Procure a administração para conferência.</span>';
                 const tipoTexto = venda.tipo_sorteio === 'especial_agendado' 
                     ? '<span style="color:var(--color-pix-green); font-weight:bold;">(Sorteio Especial)</span>' 
                     : '(Sorteio Regular)';
@@ -555,7 +541,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 htmlInterno += `
                     <div class="cartela-encontrada-item">
                         <div class="cartela-info-wrapper">
-                            <span class="sorteio-id">Sorteio #${venda.aguardandoRodada ? 'a definir' : (venda.sorteio_id_especial || venda.sorteio_id)} ${tipoTexto}</span>
+                            <span class="sorteio-id">Sorteio #${venda.aguardandoRodada ? 'a definir' : (escaparDado(venda.especialNome || venda.sorteio_id_especial || venda.sorteio_id))} ${tipoTexto}</span>
                             <span class="sorteio-qtd">${venda.quantidade_cartelas} cartela(s)</span>
                             <span class="sorteio-data">Comprada em: ${venda.data_formatada}</span>
                         </div>

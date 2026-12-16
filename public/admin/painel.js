@@ -320,10 +320,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 proximo_alvo_linha_global: parseFloat(proximoAlvoLinhaGlobalInput.value),
                 min_bots: parseInt(minBotsInput.value, 10), 
                 max_bots: parseInt(maxBotsInput.value, 10), 
-                sorteio_especial_ativo: especialAtivoInput.value,
-                sorteio_especial_valor: parseFloat(especialValorInput.value),
-                sorteio_especial_datahora: especialDataHoraInput.value, // Enviando o valor 'datetime-local'
-                sorteio_especial_preco_cartela: parseFloat(especialPrecoCartelaInput.value), // Enviando novo valor
                 mostrar_promocao_dashboard: mostrarPromocaoDashboardInput.value,
                 mensagem_promocional_dashboard: mensagemPromocionalDashboardInput.value.trim()
             };

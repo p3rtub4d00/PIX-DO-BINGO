@@ -22,7 +22,7 @@ test('ausência, valor inválido ou divergência de identificadores impede assoc
         {metadata:{sorteio_id_especial:alterado}}),/divergentes/);
     assert.throws(()=>identificarEspecialPago({dados_compra_json:JSON.stringify({sorteio_id_especial:original})},{}),/ausente/);
 });
-function fixture({savedId=original,metadataId,existing=false,tipo='especial'}={}) {
+function fixture({savedId=original,metadataId,existing=false,tipo='especial',specialStatus='agendado'}={}) {
     const p={_id:'pending',payment_id:'123',...congelarPrecoPix(2,10),
         sorteio_id_especial:savedId,dados_compra_json:JSON.stringify({
             nome:'Comprador',telefone:'69999999999',quantidade:2,tipo_compra:tipo,
@@ -35,6 +35,8 @@ function fixture({savedId=original,metadataId,existing=false,tipo='especial'}={}
     if(existing) sales.set('existing',{_id:'existing',payment_id:'123',sorteio_id_especial:original,valor_total:20});
     const match=(d,q)=>Object.entries(q).every(([k,v])=>String(d[k])===String(v));
     const ctx={
+        Especial:{findById:id=>({lean:async()=>({_id:id,nome:"Especial",datahora:original,valor:1000,preco:10,vendas_ativas:true,status:specialStatus})})},
+        podeVenderEspecial:()=>true,
         comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
         rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
@@ -82,6 +84,8 @@ test('repetição de venda especial já concluída não precisa adivinhar identi
 test('checkout captura identificador antes da API e ignora campo enviado pelo navegador',async()=>{
     const handlers={},saved=[],bodies=[];
     const ctx={
+        Especial:{findById:id=>({lean:async()=>({_id:id,nome:"Especial",datahora:original,valor:1000,preco:10,vendas_ativas:true,status:"agendado"})})},
+        podeVenderEspecial:()=>true,
         comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
         rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
@@ -100,7 +104,7 @@ test('checkout captura identificador antes da API e ignora campo enviado pelo na
     const a=source.indexOf("    socket.on('criarPagamentoEspecial',");
     vm.runInNewContext(source.slice(a,source.indexOf("    socket.on('checarMeuPagamento',",a)),ctx);
     let result;
-    await handlers.criarPagamentoEspecial({oferta:{linha:100,cheia:500},acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
+    await handlers.criarPagamentoEspecial({especialId:original,ofertaEspecial:{valor:1000,preco:10,datahora:original},oferta:{linha:100,cheia:500},acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
         sorteio_id_especial:'falso'},r=>{result=r;});
     assert.equal(result.success,true);
     assert.equal(saved[0].sorteio_id_especial,original);
@@ -115,3 +119,9 @@ test('compras regulares mantêm o fluxo da rodada regular',async()=>{
     assert.equal(sale.sorteio_id,500);assert.equal(sale.sorteio_id_especial,undefined);
 });
 
+
+test('Pix confirmado após início do especial é registrado para conferência, sem entrar em outra rodada', async()=>{
+ const h=fixture({specialStatus:'em_andamento'});await h.run();
+ const sale=[...h.sales.values()][0];assert.equal(h.status,200);assert.equal(sale.especial_atrasado,true);
+ assert.equal(sale.sorteio_id_especial,original);assert.equal(h.removed,1);
+});

@@ -49,6 +49,8 @@ function webhook(p,paid=payment()) {
     const sales=new Map(),commissions=new Map();
     const match=(d,q)=>Object.entries(q).every(([k,v])=>String(d[k])===String(v));
     const ctx={
+        Especial:{findById:id=>({lean:async()=>({_id:id,nome:"Especial",datahora:"2099-12-25T20:00",valor:1000,preco:10,vendas_ativas:true,status:"agendado"})})},
+        podeVenderEspecial:()=>true,
         mesmaCotacao: require('../lib/meta-linha').mesmaOferta, comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
         rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
@@ -114,6 +116,8 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
     for(const evento of ['criarPagamento','criarPagamentoEspecial']) {
         const handlers={},saved=[],charged=[];
         const ctx={
+        Especial:{findById:id=>({lean:async()=>({_id:id,nome:"Especial",datahora:"2099-12-25T20:00",valor:1000,preco:10,vendas_ativas:true,status:"agendado"})})},
+        podeVenderEspecial:()=>true,
         mesmaCotacao: require('../lib/meta-linha').mesmaOferta, comProtecaoRegular: fn=>fn(), mesmaOferta: require('../lib/meta-linha').mesmaOferta,
         rodadaVenda:()=>500, ofertaRodada:()=>({linha:100,cheia:500}), PREMIO_LINHA:100, PREMIO_CHEIA:500,
         gerarCartelaRegular:id=>({s_id:id,c_id:'regular'}),
@@ -133,7 +137,7 @@ test('checkouts regular e especial guardam preço antes da chamada ao Mercado Pa
         };
         vm.runInNewContext(source.slice(a,b),ctx);
         let result;
-        await handlers[evento]({oferta:{linha:100,cheia:500},acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
+        await handlers[evento]({especialId:'special',ofertaEspecial:{valor:1000,preco:10,datahora:'2099-12-25T20:00'},oferta:{linha:100,cheia:500},acessoToken:'a'.repeat(64),nome:'Comprador',telefone:'69999999999',quantidade:2,
             preco_unitario_centavos:1,valor_total_centavos:1},r=>{result=r;});
         assert.equal(result.success,true);
         const unit=evento==='criarPagamento'?500:1000;

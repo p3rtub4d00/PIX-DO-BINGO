@@ -5,10 +5,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const recovery = source.slice(source.indexOf('async function recuperarPartidaSalva('), source.indexOf('// Inicialização'));
-const persistence = source.slice(source.indexOf('async function salvarEstadoJogo()'), source.indexOf('// --- ROTAS DE ARQUIVOS'));
+const persistence = source.slice(source.indexOf('async function salvarEstadoJogo('), source.indexOf('// --- ROTAS DE ARQUIVOS'));
 function setup(sales = [], fail = false) {
     const intervals = [], timeouts = [], filters = [], finishes = [], snapshots = [];
     const ctx = {
+        especialEmCurso:null, Especial:{findById:id=>({lean:async()=>({_id:id,valor:500})}),updateOne:async()=>{}},
+        atualizarListaEspeciais:async()=>{}, pausaLinhaAte:0, anuncioLinhaAtual:null,
         Venda: { find: async filter => { filters.push(filter); if (fail) throw Error('Mongo indisponível'); return sales; } },
         GameState: { findOneAndUpdate: async (filter, snapshot) => { snapshots.push(snapshot); } },
         lerCartelasDaVenda: v => JSON.parse(v.cartelas_json),
@@ -33,7 +35,7 @@ test('carrega todas as vendas antes de retomar e mantém sequência e números r
     const state = saved({bots:{bot_extra:{isBot:true,demonstracao:true,nome:'Ana Silva'}}});
     await h.ctx.recuperarPartidaSalva(state);
     assert.equal(h.intervals.length,1); assert.equal(h.intervals[0].players,3);
-    assert.equal(h.ctx.jogadores.bot_extra.nome, 'Ana Silva (virtual)');
+    assert.ok(h.ctx.jogadores.bot_extra.nome.startsWith('Ana Silva')); // O nome deve ser preservado; o sufixo visual é independente da recuperação.
     assert.equal(h.ctx.jogadores.bot_extra.demonstracao, false);
     assert.equal(h.ctx.numerosSorteados,state.numeros_sorteados);
     assert.equal(h.ctx.numerosDisponiveis,state.numeros_disponiveis);

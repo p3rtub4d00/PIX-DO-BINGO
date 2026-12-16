@@ -1,0 +1,19 @@
+.especiais-publicos-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px;margin-top:16px}
+.especial-publico{min-width:0;padding:20px;border:1px solid #355847;border-radius:16px;background:#ffffff06}
+.especial-publico h2{font-size:22px;overflow-wrap:anywhere;margin:0 0 16px}
+.especial-publico .special-value{font-size:clamp(26px,4vw,42px);line-height:1.15;margin-bottom:16px;overflow-wrap:anywhere}
+.especial-publico .btn-special{width:100%;margin:14px 0;font-size:16px;padding:16px;white-space:normal}
+.especial-publico small{display:block;color:#b5c8c1;font-size:13px}
+.especial-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:24px 0}
+.especial-form label{display:flex;flex-direction:column;gap:8px;font-weight:600}
+.especial-form input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;box-sizing:border-box}
+.especial-form .especial-check{flex-direction:row;align-items:center}.especial-check input{width:auto}
+.especial-form-acoes{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#especiais-agendados button{border:1px solid #b9d7c9;border-radius:8px;padding:11px 16px;background:#087b55;color:#fff;font:600 14px Arial;cursor:pointer;min-height:44px}
+#especiais-agendados button:disabled{opacity:.5;cursor:wait}
+#especiais-agendados button[hidden]{display:none}
+#especiais-agendados .especial-excluir{background:#fff;color:#a32d2d;border-color:#e3baba}
+.especial-admin-card{padding:20px;margin-top:16px;border:1px solid #dce5df;border-radius:12px;background:#f8fbf9}
+.especial-admin-card h3{margin:0 0 10px;overflow-wrap:anywhere}
+.especial-admin-card p{font-size:14px;line-height:1.6}.especial-alerta{color:#9a4c00;font-weight:600}
+@media(max-width:600px){.especial-form{grid-template-columns:1fr}.especial-publico{padding:16px}.especial-form-acoes button{flex:1}}

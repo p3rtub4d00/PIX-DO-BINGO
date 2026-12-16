@@ -717,12 +717,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!configs || !dashPremioLinhaEl || !dashPremioCheiaEl) return;
         
         ultimasConfigsPremios = configs;
-        const isSpecial = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(String(sorteioId || ''));
+        const isSpecial = String(configs.especial_em_andamento?.id || '') === String(sorteioId) || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(String(sorteioId || ''));
         const parentLinha = dashPremioLinhaEl.closest('.info-item');
 
         if (isSpecial) {
             if(parentLinha) parentLinha.style.display = 'none';
-            dashPremioCheiaEl.textContent = formatarBRL(configs.sorteio_especial_valor);
+            dashPremioCheiaEl.textContent = formatarBRL(configs.especial_em_andamento?.valor ?? configs.sorteio_especial_valor);
         } else {
             if(parentLinha) parentLinha.style.display = 'flex';
             dashPremioLinhaEl.textContent = Number(configs.premio_linha_atual ?? configs.premio_linha) > 0 ? formatarBRL(configs.premio_linha_atual ?? configs.premio_linha) : 'Não disponível';
@@ -774,7 +774,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.log("Estado Inicial:", data);
         gerarGlobo();
         sorteioAtualId = data.sorteioId ?? sorteioAtualId;
-        if(sorteioIdHeaderEl) sorteioIdHeaderEl.textContent = `BINGO DO PIX - SORTEIO #${data.sorteioId || '...'}`;
+        if(sorteioIdHeaderEl) sorteioIdHeaderEl.textContent = `BINGO DO PIX - SORTEIO #${data.sorteioNome || data.configuracoes?.especial_em_andamento?.nome || data.sorteioId || '...'}`;
         if(jogadoresTotalEl) jogadoresTotalEl.textContent = data.jogadoresOnline || '--';
         
         atualizarEstadoVisual(data.estado);
@@ -819,7 +819,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.log("Update de Estado:", data);
         if (data.sorteioId) sorteioAtualId = data.sorteioId;
         atualizarPremios(ultimasConfigsPremios, sorteioAtualId);
-        if(data.sorteioId && sorteioIdHeaderEl) sorteioIdHeaderEl.textContent = `BINGO DO PIX - SORTEIO #${data.sorteioId}`;
+        if(data.sorteioId && sorteioIdHeaderEl) sorteioIdHeaderEl.textContent = `BINGO DO PIX - SORTEIO #${data.sorteioNome || data.sorteioId}`;
         atualizarEstadoVisual(data.estado);
         if (data.estado === 'ESPERANDO') ocultarResultadoFinal();
     });

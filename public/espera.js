@@ -26,6 +26,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let cartelasCarregadas = false;
     let carregamentoHttpFinalizado = false;
     let jogoJaIniciado = false;
+    let rodadaEmAndamento = null;
+    let especialDaCompra = null;
+    function entrarNaRodadaCorreta() {
+        if (jogoJaIniciado && cartelasCarregadas && String(cartelasSalvas[0]?.s_id) === String(rodadaEmAndamento)) {
+            window.location.href = `jogo.html?venda=${encodeURIComponent(vendaId)}`;
+        }
+    }
 
     const socket = window.bingoAcesso.socket(io());
 
@@ -87,7 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
         cartelaIdDisplay.textContent = `ID: ${dados?.c_id || '---'}`;
 
         if (dados?.s_id != null) {
-            sorteioIdElemento.textContent = `Sorteio #${dados.s_id}`;
+            sorteioIdElemento.textContent = especialDaCompra ? especialDaCompra.nome : `Sorteio #${dados.s_id}`;
         }
 
         btnCartelaAnterior.disabled = cartelaAtualIndex <= 0;
@@ -99,6 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!Array.isArray(cartelas) || cartelas.length === 0) return false;
 
         normalizarDadosJogador(meta);
+        especialDaCompra = meta.especial || null;
 
         const primeira = cartelas[0];
         if (primeira.premio_linha !== undefined && !document.getElementById('premios-desta-compra')) {
@@ -115,6 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (cartelaSwitcher) cartelaSwitcher.style.display = 'flex';
 
         renderizarCartelaAtual();
+        entrarNaRodadaCorreta();
 
         console.log(`Sala de espera carregou ${totalDeCartelas} cartela(s) da venda ${vendaId}.`);
         return true;
@@ -143,7 +152,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             aplicarCartelas(data.cartelas, {
                 nome: data.nome,
-                telefone: data.telefone
+                telefone: data.telefone, especial: data.especial
             });
         } catch (error) {
             carregamentoHttpFinalizado = true;
@@ -179,31 +188,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const minutos = Math.floor(tempo / 60);
         const segundos = String(tempo % 60).padStart(2, '0');
 
-        if (cronometroElemento) cronometroElemento.textContent = `${minutos}:${segundos}`;
+        if (cronometroElemento) cronometroElemento.textContent = cartelasCarregadas && String(cartelasSalvas[0]?.s_id) !== String(data.sorteioId) ? 'Aguardando seu sorteio' : `${minutos}:${segundos}`;
 
         if (!cartelasCarregadas && data?.sorteioId != null && sorteioIdElemento) {
             sorteioIdElemento.textContent = `Sorteio #${data.sorteioId}`;
         }
     });
 
-    socket.on('estadoInicial', data => {
+    function acompanharEstado(data) {
         if (!data) return;
-
-        if (!cartelasCarregadas && data.sorteioId != null && sorteioIdElemento) {
-            sorteioIdElemento.textContent = `Sorteio #${data.sorteioId}`;
-        }
-
+        rodadaEmAndamento = data.sorteioId;
         const estado = String(data.estado || '');
         jogoJaIniciado = estado.startsWith('JOGANDO') || estado === 'ANUNCIANDO_VENCEDOR';
-
-        if (jogoJaIniciado && cartelasCarregadas) {
-            window.location.href = `jogo.html?venda=${encodeURIComponent(vendaId)}`;
-        }
-    });
-
-    socket.on('iniciarJogo', () => {
-        window.location.href = `jogo.html?venda=${encodeURIComponent(vendaId)}`;
-    });
+        entrarNaRodadaCorreta();
+    }
+    socket.on('estadoInicial', acompanharEstado);
+    socket.on('estadoJogoUpdate', acompanharEstado);
+    socket.on('iniciarJogo', entrarNaRodadaCorreta);
 
     socket.on('connect', () => {
         console.log(`Conectado ao servidor. Buscando cartelas da venda ${vendaId}.`);
@@ -218,12 +219,10 @@ document.addEventListener('DOMContentLoaded', () => {
     socket.on('cartelasEncontradas', data => {
         const carregou = aplicarCartelas(data?.cartelas, {
             nome: data?.nome,
-            telefone: data?.telefone
+            telefone: data?.telefone, especial: data?.especial
         });
 
-        if (carregou && jogoJaIniciado) {
-            window.location.href = `jogo.html?venda=${encodeURIComponent(vendaId)}`;
-        }
+        if (carregou) entrarNaRodadaCorreta();
     });
 
     socket.on('cartelasNaoEncontradas', () => {

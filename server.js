@@ -35,6 +35,7 @@ const { comProtecaoRegular } = require('./lib/proteger-rodada');
 const { PADRAO, validarProgramacao, escolherConfiguracao, versaoProgramacao } = require('./lib/programacao-premios');
 const { criarGestorMeta, mesmaOferta } = require('./lib/meta-linha');
 const { validarWebhookMP } = require('./lib/validar-webhook-mp');
+const { criarGestorEspeciais, instante: instanteEspecial, podeVender: podeVenderEspecial, publicos: especiaisPublicos } = require('./lib/especiais-agendados');
 
 // --- CONEXÃO COM MONGODB ---
 const MONGO_URI = process.env.MONGO_URI;
@@ -65,6 +66,13 @@ const ControleLinha = mongoose.model('ControleLinha', new mongoose.Schema({
 const OfertaLinha = mongoose.model('OfertaLinha', new mongoose.Schema({
     _id: String, linha: Number, cheia: Number, origem: String, metaCentavos: Number, devolvida: Boolean, preco: Number, nome: String, perfil: String, linha_programada: Number
 }));
+// Cada especial mantém sua própria oferta e identidade, inclusive o especial legado.
+const Especial = mongoose.model('EspecialAgendado', new mongoose.Schema({
+    _id: String, nome: String, datahora: String, valor: Number, preco: Number,
+    vendas_ativas: Boolean, suspenso: Boolean, status: String, revisao: { type: Number, default: 1 },
+    criado_em: { type: Date, default: Date.now }, concluido_em: Date
+}));
+
 // Admin
 const AdminSchema = new mongoose.Schema({
     usuario: { type: String, required: true, unique: true },
@@ -96,6 +104,7 @@ const VendaSchema = new mongoose.Schema({
     payment_id: String,
     manual_pedido_hash: String,
     oferta_aguardada: mongoose.Schema.Types.Mixed,
+    especial_atrasado: Boolean,
     acesso_hash: String,
     acessos_hashes: [String],
     tipo_sorteio: { type: String, default: 'regular' },
@@ -237,6 +246,7 @@ const GameStateSchema = new mongoose.Schema({
     sorteio_especial_em_andamento: { type: Boolean, default: false },
     data_inicio: { type: Date, default: Date.now },
     sorteio_especial_id: String,
+    especial_snapshot: mongoose.Schema.Types.Mixed,
     bots: { type: mongoose.Schema.Types.Mixed, default: {} },
     premio_linha_forcado: mongoose.Schema.Types.Mixed,
     sorteio_premio_linha_automatico: mongoose.Schema.Types.Mixed,
@@ -246,6 +256,8 @@ const GameStateSchema = new mongoose.Schema({
 });
 const GameState = mongoose.model('GameState', GameStateSchema);
 
+
+const gestorEspeciais = criarGestorEspeciais({ Especial, Venda, PagamentoPendente });
 
 // --- CONFIGURAÇÃO INICIAL DO SERVIDOR ---
 const app = express();
@@ -363,7 +375,7 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                         const compraConfirmada = conferirValorPagoPix(pendente, pag);
                         const novaVenda = await comProtecaoRegular(() => confirmarVendaPix({
                             paymentId, pendente, Venda, Comissao, PagamentoPendente,
-                            criarDadosVenda: () => {
+                            criarDadosVenda: async () => {
                                 const dadosCompra = JSON.parse(pendente.dados_compra_json);
                                 const cambistaId = pendente.cambista_id;
                                 
@@ -385,8 +397,10 @@ app.post('/webhook-mercadopago', express.raw({ type: 'application/json' }), asyn
                                     vendaData.tipo_sorteio = 'especial_agendado';
                                     vendaData.sorteio_id_especial = especialOriginal;
                                     vendaData.sorteio_id = 0;
-                                    
-                                    for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push(gerarDadosCartela(especialOriginal));
+                                    const especial = await Especial.findById(especialOriginal).lean();
+                                    if (!especial) throw new Error('Especial não encontrado para conferir o pagamento.');
+                                    vendaData.especial_atrasado = especial.status !== 'agendado';
+                                    for(let i=0; i<compraConfirmada.quantidade; i++) cartelasGeradas.push({ ...gerarDadosCartela(especialOriginal), premio_linha: 0, premio_cheia: especial.valor });
                                 } else {
                                     const alvoAtual = rodadaVenda();
                                     const ofertaPrometida = dadosCompra.oferta || { linha: Number(PREMIO_LINHA), cheia: Number(PREMIO_CHEIA) };
@@ -435,6 +449,8 @@ let DURACAO_ESPERA_ATUAL = 20, MIN_BOTS_ATUAL = 80, MAX_BOTS_ATUAL = 150;
 let numeroDoSorteio = 500;
 let PRECO_CARTELA_ESPECIAL_ATUAL = '10.00', SORTEIO_ESPECIAL_DATAHORA = '', SORTEIO_ESPECIAL_ATIVO = 'false';
 let sorteioEspecialEmAndamento = false;
+let especialEmCurso = null;
+let listaEspeciais = [];
 let resultadoFinalAtual = null;
 let jogoInicializado = false;
 let PROXIMO_ALVO_LINHA_GLOBAL = 250;
@@ -460,12 +476,39 @@ function mesmaCotacao(a, b) {
     return mesmaOferta(a,b) && (b.preco === undefined || Number(a?.preco) === Number(b.preco));
 }
 function rodadaVenda() { return estadoJogo === 'ESPERANDO' && !sorteioEspecialEmAndamento ? numeroDoSorteio : numeroDoSorteio + 1; }
+async function atualizarListaEspeciais() {
+    listaEspeciais = await Especial.find({ status: { $ne: 'concluido' } }).sort({ datahora: 1 }).lean();
+}
+async function migrarEspecialLegado(salvo) {
+    const marcador = await Config.findOne({ chave: 'especiais_migrados_v1' });
+    if (marcador) return;
+    const configs = {}; (await Config.find({})).forEach(c => configs[c.chave] = c.valor);
+    const id = configs.sorteio_especial_datahora;
+    if (id) await Especial.updateOne({ _id: id }, { $setOnInsert: {
+        nome: 'Sorteio especial', datahora: id, valor: Number(configs.sorteio_especial_valor || 1000),
+        preco: Number(configs.sorteio_especial_preco_cartela || 10),
+        vendas_ativas: configs.sorteio_especial_ativo === 'true',
+        suspenso: configs.sorteio_especial_ativo !== 'true' && !(salvo?.sorteio_especial_em_andamento && salvo.sorteio_especial_id === id),
+        status: 'agendado', revisao: 1
+    } }, { upsert: true });
+    await Config.updateOne({ chave: 'especiais_migrados_v1' }, { $set: { valor: 'true' } }, { upsert: true });
+}
 function configsPublicas(map) {
     const publicas = {};
     for (const chave of ['premio_cheia','preco_cartela','sorteio_especial_ativo','sorteio_especial_datahora',
         'sorteio_especial_valor','sorteio_especial_preco_cartela','mostrar_promocao_dashboard','mensagem_promocional_dashboard']) {
         publicas[chave] = map[chave];
     }
+    const proximoEspecial = especiaisPublicos(listaEspeciais)[0];
+    const destaque = proximoEspecial;
+    Object.assign(publicas, {
+        especiais: especiaisPublicos(listaEspeciais),
+        especial_em_andamento: especialEmCurso ? { id: String(especialEmCurso._id), nome: especialEmCurso.nome, valor: especialEmCurso.valor } : null,
+        sorteio_especial_ativo: proximoEspecial ? 'true' : 'false',
+        sorteio_especial_datahora: destaque?.datahora || '',
+        sorteio_especial_valor: String(destaque?.valor || 0),
+        sorteio_especial_preco_cartela: String(proximoEspecial?.preco || 0)
+    });
     const venda = ofertaRodada(rodadaVenda()), atual = ofertaRodada(numeroDoSorteio);
     return { ...publicas, linha_reservada: Boolean(venda.reservada), premio_linha: String(venda.linha), premio_cheia: String(venda.cheia), preco_cartela: String(venda.preco ?? PRECO_CARTELA),
         rodada_oferta: rodadaVenda(), premio_linha_atual: String(atual.linha), premio_cheia_atual: String(atual.cheia) };
@@ -507,7 +550,7 @@ async function carregarConfiguracoes() {
         numeroDoSorteio = parseInt(map.numero_sorteio_atual) || 500;
         
         SORTEIO_ESPECIAL_ATIVO = map.sorteio_especial_ativo || 'false';
-        SORTEIO_ESPECIAL_DATAHORA = map.sorteio_especial_datahora || '';
+        if (!sorteioEspecialEmAndamento) SORTEIO_ESPECIAL_DATAHORA = map.sorteio_especial_datahora || '';
         PRECO_CARTELA_ESPECIAL_ATUAL = map.sorteio_especial_preco_cartela || '10.00';
         PROXIMO_ALVO_LINHA_GLOBAL = parseFloat(map.proximo_alvo_linha_global || '250') || 250;
         
@@ -518,7 +561,7 @@ async function carregarConfiguracoes() {
 }
 
 // --- FUNÇÃO DE PERSISTÊNCIA ---
-async function salvarEstadoJogo() {
+async function salvarEstadoJogo({ obrigatorio = false } = {}) {
     try {
         await GameState.findOneAndUpdate(
             { chave: 'estado_atual' },
@@ -529,7 +572,8 @@ async function salvarEstadoJogo() {
                 numeros_disponiveis: numerosDisponiveis,
                 tempo_restante: tempoRestante,
                 sorteio_especial_em_andamento: sorteioEspecialEmAndamento,
-                sorteio_especial_id: SORTEIO_ESPECIAL_DATAHORA,
+                sorteio_especial_id: especialEmCurso?._id || SORTEIO_ESPECIAL_DATAHORA,
+                especial_snapshot: especialEmCurso,
                 bots: Object.fromEntries(Object.entries(jogadores).filter(([, jogador]) => jogador.isBot)),
                 premio_linha_forcado: premioLinhaForcado,
                 sorteio_premio_linha_automatico: sorteioComPremioLinhaAutomatico,
@@ -541,6 +585,7 @@ async function salvarEstadoJogo() {
         );
     } catch (e) {
         console.error("Erro ao salvar estado do jogo:", e);
+        if (obrigatorio) throw e;
     }
 }
 
@@ -580,6 +625,8 @@ app.get('/api/minhas-cartelas/:vendaId', async (req, res) => {
         }
 
         const cartelas = lerCartelasDaVenda(venda);
+        if (venda.especial_atrasado) return res.status(409).json({ success: false, message: 'Pix confirmado após o início do especial. Procure a administração para conferência.' });
+        const especialCompra = venda.tipo_sorteio === 'especial_agendado' ? await Especial.findById(venda.sorteio_id_especial).lean() : null;
         if (cartelas.length === 0) {
             return res.status(404).json({ success: false, message: 'Nenhuma cartela registrada nesta compra.' });
         }
@@ -591,6 +638,7 @@ app.get('/api/minhas-cartelas/:vendaId', async (req, res) => {
             nome: venda.nome_jogador || '',
             telefone: venda.telefone || '',
             quantidade: cartelas.length,
+            especial: especialCompra ? { nome: especialCompra.nome, datahora: especialCompra.datahora, valor: especialCompra.valor, status: especialCompra.status } : null,
             sorteioId: venda.tipo_sorteio === 'especial_agendado'
                 ? venda.sorteio_id_especial
                 : venda.sorteio_id,
@@ -1047,6 +1095,41 @@ app.put('/admin/api/programacao-premios', checkAdmin, async (req,res) => {
     } catch(e) { res.status(e.status===400?400:e.status===409||e.code===11000?409:503).json({success:false,message:e.status?e.message:'Não foi possível salvar as combinações.'}); }
 });
 
+app.get('/api/especiais', async (req, res) => {
+    try {
+        const lista = await Especial.find({ status: 'agendado' }).lean();
+        res.json({ success: true, especiais: especiaisPublicos(lista) });
+    } catch { res.status(503).json({ success: false, message: 'Não foi possível consultar os especiais.' }); }
+});
+app.get('/admin/api/especiais', checkAdmin, async (req, res) => {
+    try {
+        const [abertos, historico] = await Promise.all([
+            Especial.find({ status: { $ne: 'concluido' } }).sort({ datahora: 1 }).limit(200).lean(),
+            Especial.find({ status: 'concluido' }).sort({ datahora: -1 }).limit(100).lean()
+        ]);
+        const especiais = [...abertos, ...historico];
+        const ids = especiais.map(e => e._id);
+        const vendas = await Venda.aggregate([{ $match: { tipo_sorteio: 'especial_agendado', sorteio_id_especial: { $in: ids } } },
+            { $group: { _id: '$sorteio_id_especial', cartelas: { $sum: '$quantidade_cartelas' }, valor: { $sum: '$valor_total' },
+                atrasados: { $sum: { $cond: ['$especial_atrasado', 1, 0] } } } }]);
+        const pendencias = await Venda.find({ tipo_sorteio: 'especial_agendado', especial_atrasado: true, sorteio_id_especial: { $in: ids } }).select('sorteio_id_especial nome_jogador telefone valor_total').limit(100).lean();
+        res.json({ success: true, especiais: especiais.map(e => ({ ...e, pendencias: pendencias.filter(p => p.sorteio_id_especial === e._id), vendas: vendas.find(v => v._id === e._id) || { cartelas: 0, valor: 0, atrasados: 0 } })) });
+    } catch { res.status(503).json({ success: false, message: 'Não foi possível consultar os especiais.' }); }
+});
+for (const method of ['post', 'put', 'delete']) {
+    app[method](method === 'post' ? '/admin/api/especiais' : '/admin/api/especiais/:id', checkAdmin, async (req, res) => {
+        try {
+            await comProtecaoEspecial(async () => {
+                if (method === 'delete') await gestorEspeciais.excluir(req.params.id);
+                else await gestorEspeciais.salvar(req.body, method === 'put' ? req.params.id : null);
+                await atualizarListaEspeciais();
+            });
+            await emitirOfertas();
+            res.json({ success: true });
+        } catch (e) { res.status([400,404,409].includes(e.status) ? e.status : 503).json({ success: false, message: e.status ? e.message : 'Não foi possível salvar o especial.' }); }
+    });
+}
+
 app.get('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     const configs = await Config.find({});
     const map = {};
@@ -1058,6 +1141,7 @@ app.post('/admin/premios-e-preco', checkAdmin, async (req, res) => {
     try {
         await comProtecaoEspecial(async () => {
         if (Object.hasOwn(req.body || {}, 'programacao_premios')) throw Object.assign(new Error('Use a área de combinações para alterar a programação.'), { status:400 });
+        if (Object.keys(req.body || {}).some(k => k.startsWith('sorteio_especial_'))) throw Object.assign(new Error('Gerencie os especiais na nova seção Sorteios especiais agendados. Atualize o painel.'), { status: 400 });
         const dados = validarConfigEspecial(validarConfigValores(req.body), {
             ativo: SORTEIO_ESPECIAL_ATIVO, datahora: SORTEIO_ESPECIAL_DATAHORA,
             emAndamento: sorteioEspecialEmAndamento
@@ -1134,7 +1218,7 @@ app.get('/admin/api/vendas', checkAdmin, async (req, res) => {
     const paginacao = paginacaoAdmin(paginaPedida, resumo?.totalRegistros || 0);
     const vendas = await Venda.find(filtro).sort({ timestamp: -1, _id: -1 })
         .skip((paginacao.pagina - 1) * paginacao.porPagina).limit(paginacao.porPagina)
-        .select('timestamp sorteio_id tipo_sorteio sorteio_id_especial nome_jogador telefone quantidade_cartelas valor_total tipo_venda');
+        .select('timestamp sorteio_id tipo_sorteio sorteio_id_especial especial_atrasado nome_jogador telefone quantidade_cartelas valor_total tipo_venda');
     const formatadas = vendas.map(v => ({
         ...v.toObject(),
         data_formatada: formatarDataBR(v.timestamp),
@@ -1542,59 +1626,69 @@ setInterval(async () => {
         }
     } else {
         const idAtual = sorteioEspecialEmAndamento ? SORTEIO_ESPECIAL_DATAHORA : numeroDoSorteio;
-        io.emit('estadoJogoUpdate', { sorteioId: idAtual, estado: estadoJogo });
+        io.emit('estadoJogoUpdate', { sorteioId: idAtual, sorteioNome: especialEmCurso?.nome, estado: estadoJogo });
     }
     } catch (e) { console.error('Falha no ciclo da rodada:', e.message); }
     finally { preparandoRodada = false; }
 }, 1000);
 
 async function verificarSorteioEspecial() {
-    if (SORTEIO_ESPECIAL_ATIVO !== 'true' || !SORTEIO_ESPECIAL_DATAHORA || sorteioEspecialEmAndamento || estadoJogo !== 'ESPERANDO') return;
-    try {
-        const agendado = new Date(SORTEIO_ESPECIAL_DATAHORA + "-04:00");
-        if (new Date() >= agendado) await comProtecaoRegular(iniciarSorteioEspecial);
-    } catch(e) { console.error('Data especial inválida'); }
+    if (sorteioEspecialEmAndamento || estadoJogo !== 'ESPERANDO') return;
+    await comProtecaoRegular(() => comProtecaoEspecial(async () => {
+        if (sorteioEspecialEmAndamento || estadoJogo !== 'ESPERANDO') return;
+        const lista = await Especial.find({ status: 'agendado', suspenso: { $ne: true } }).sort({ datahora: 1 }).lean();
+        for (const especial of lista.filter(e => instanteEspecial(e) <= Date.now())) {
+            await iniciarSorteioEspecial(especial);
+            if (sorteioEspecialEmAndamento) break;
+        }
+    }));
 }
 
-async function iniciarSorteioEspecial() {
-    const vendas = await Venda.find({ tipo_sorteio: 'especial_agendado', sorteio_id_especial: SORTEIO_ESPECIAL_DATAHORA });
-    if (!vendas.length && (!MIN_BOTS_ATUAL || !MAX_BOTS_ATUAL)) {
-        await Config.findOneAndUpdate({ chave: 'sorteio_especial_ativo' }, { valor: 'false' });
-        await carregarConfiguracoes();
-        return;
-    }
+async function iniciarSorteioEspecial(especial) {
+    const vendas = await Venda.find({ tipo_sorteio: 'especial_agendado', sorteio_id_especial: especial._id, especial_atrasado: { $ne: true } });
+    if (!vendas.length && (!MIN_BOTS_ATUAL || !MAX_BOTS_ATUAL)) return;
     await prepararOferta(numeroDoSorteio + 1);
+    const novosJogadores = {};
+    for (const v of vendas) novosJogadores[`especial_${v._id}`] = {
+        vendaId: String(v._id), nome: v.nome_jogador, telefone: v.telefone,
+        isManual: true, cartelas: JSON.parse(v.cartelas_json)
+    };
+    for (const participante of participantesVirtuais(novosJogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
+        const cartelas = Array.from({ length: 3 }, () => gerarDadosCartela(especial._id));
+        novosJogadores[`bot_${gerarIdUnico()}`] = { ...participante, isBot: true, cartelas };
+    }
+    const anterior = { jogadores, estadoJogo, numerosDisponiveis, numerosSorteados,
+        pausaLinhaAte, anuncioLinhaAtual, SORTEIO_ESPECIAL_DATAHORA };
+    const reservado = await Especial.findOneAndUpdate({ _id: especial._id, status: 'agendado' },
+        { $set: { status: 'em_andamento', vendas_ativas: false } }, { new: true });
+    if (!reservado) return;
+    especialEmCurso = especial;
+    SORTEIO_ESPECIAL_DATAHORA = especial._id;
     pausaLinhaAte = 0;
     anuncioLinhaAtual = null;
     sorteioEspecialEmAndamento = true;
     sorteioComPremioLinhaAutomatico = null;
     premioLinhaForcado = null;
-    estadoJogo = "JOGANDO_CHEIA";
-    jogadores = {};
-    numerosDisponiveis = Array.from({length:75}, (_,i)=>i+1);
+    estadoJogo = 'JOGANDO_CHEIA';
+    jogadores = novosJogadores;
+    numerosDisponiveis = Array.from({ length: 75 }, (_, i) => i + 1);
     numerosSorteados = [];
-    if(intervaloSorteio) clearInterval(intervaloSorteio);
-
-    vendas.forEach(v => {
-        const cartelas = JSON.parse(v.cartelas_json);
-        jogadores[`especial_${v._id}`] = { vendaId: String(v._id), nome: v.nome_jogador, telefone: v.telefone, isManual: true, cartelas };
-    });
-
-    for (const participante of participantesVirtuais(jogadores, MIN_BOTS_ATUAL, MAX_BOTS_ATUAL)) {
-        const bC = [];
-        for(let k=0; k<3; k++) bC.push(gerarDadosCartela(SORTEIO_ESPECIAL_DATAHORA));
-        jogadores[`bot_${gerarIdUnico()}`] = { ...participante, isBot: true, cartelas: bC };
+    try { await salvarEstadoJogo({ obrigatorio: true }); }
+    catch (e) {
+        ({ jogadores, estadoJogo, numerosDisponiveis, numerosSorteados, pausaLinhaAte,
+            anuncioLinhaAtual, SORTEIO_ESPECIAL_DATAHORA } = anterior);
+        sorteioEspecialEmAndamento = false; especialEmCurso = null;
+        await Especial.updateOne({ _id: especial._id, status: 'em_andamento' }, { $set: { status: 'agendado' } });
+        throw e;
     }
-    
-    // SALVA O ESTADO
-    await salvarEstadoJogo();
-
+    await atualizarListaEspeciais().catch(e => console.error('Falha ao atualizar lista de especiais:', e.message));
+    await emitirOfertas().catch(e => console.error('Falha ao divulgar especial:', e.message));
     io.emit('iniciarJogo');
-    io.emit('estadoJogoUpdate', { sorteioId: SORTEIO_ESPECIAL_DATAHORA, estado: estadoJogo });
+    io.emit('estadoJogoUpdate', { sorteioId: especial._id, sorteioNome: especial.nome, estado: estadoJogo });
     io.emit('contagemJogadores', getContagemJogadores());
     io.emit('atualizarQuaseLa', []);
-    
-    setTimeout(() => { intervaloSorteio = setInterval(sortearNumero, TEMPO_ENTRE_NUMEROS); }, 5000);
+    if (intervaloSorteio) clearInterval(intervaloSorteio);
+    intervaloSorteio = setInterval(sortearNumero, TEMPO_ENTRE_NUMEROS);
 }
 
 // --- FUNÇÃO CORRIGIDA: LÊ DO BANCO PARA INCLUIR CAMBISTAS/ONLINE ---
@@ -1716,8 +1810,8 @@ async function sortearNumero() {
         if (vencedores.length) {
             let premioTotal = sorteioEspecialEmAndamento ? 0 : ofertaRodada(idSorteio).cheia;
             if (sorteioEspecialEmAndamento) {
-                const confEspecial = await Config.findOne({ chave: 'sorteio_especial_valor' });
-                premioTotal = parseFloat(confEspecial?.valor || '1000') || 1000;
+                if (!especialEmCurso) throw new Error('Oferta do especial em andamento indisponível.');
+                premioTotal = especialEmCurso.valor;
             }
             const premiados = await premiarCartelasEmpatadas(idSorteio, 'Cartela Cheia', vencedores, premioTotal);
             clearInterval(intervaloSorteio);
@@ -1864,10 +1958,11 @@ async function concluirRodada(vencedor, socketId, { notificarVencedor = true } =
     }
 
     if(sorteioEspecialEmAndamento) {
+        await Especial.updateOne({ _id: especialEmCurso._id }, { $set: { status: 'concluido', vendas_ativas: false, concluido_em: new Date() } });
         sorteioEspecialEmAndamento = false;
-        await Config.findOneAndUpdate({ chave: 'sorteio_especial_ativo' }, { valor: 'false' }, { upsert: true });
-        await Config.findOneAndUpdate({ chave: 'sorteio_especial_datahora' }, { valor: '' }, { upsert: true });
-        await carregarConfiguracoes();
+        especialEmCurso = null;
+        SORTEIO_ESPECIAL_DATAHORA = '';
+        await atualizarListaEspeciais();
     } else {
         numeroDoSorteio++;
         await Config.findOneAndUpdate({ chave: 'numero_sorteio_atual' }, { valor: String(numeroDoSorteio) }, { upsert: true });
@@ -1913,6 +2008,7 @@ io.on('connection', async (socket) => {
 
     socket.emit('estadoInicial', {
         sorteioId: idAtual,
+        sorteioNome: especialEmCurso?.nome,
         estado: estadoJogo,
         tempoRestante: (estadoJogo==='ESPERANDO' && !sorteioEspecialEmAndamento) ? tempoRestante : 0,
         jogadoresOnline: cont.total,
@@ -1983,14 +2079,18 @@ io.on('connection', async (socket) => {
             const acessoHash = hashAcesso(dados.acessoToken);
             if (!acessoHash) return cb({success:false, message:'Atualize a página para proteger o acesso à sua compra.'});
             if(!process.env.BASE_URL) return cb({success:false, message:'URL base não configurada'});
-            const especialOriginal = validarIdentificadorEspecial(SORTEIO_ESPECIAL_DATAHORA);
-            const precoSalvo = congelarPrecoPix(quantidade, PRECO_CARTELA_ESPECIAL_ATUAL);
+            const especialId = validarIdentificadorEspecial(dados.especialId);
+            const especial = await Especial.findById(especialId).lean();
+            if (!podeVenderEspecial(especial)) return cb({ success: false, message: 'As vendas deste especial estão fechadas. Atualize a página.' });
+            if (Number(dados.ofertaEspecial?.valor) !== especial.valor || Number(dados.ofertaEspecial?.preco) !== especial.preco || dados.ofertaEspecial?.datahora !== especial.datahora) return cb({ success: false, message: 'O especial mudou. Confira os valores e tente novamente.' });
+            const especialOriginal = especial._id;
+            const precoSalvo = congelarPrecoPix(quantidade, especial.preco);
             const total = precoSalvo.valor_total_centavos / 100;
             
             const payment = new Payment(mpClient);
             const body = {
                 transaction_amount: total,
-                description: `Compra Especial ${quantidade} cartelas`,
+                description: `${especial.nome} - ${quantidade} cartelas`,
                 metadata: { tipo_compra: 'especial', sorteio_id_especial: especialOriginal },
                 payment_method_id: 'pix',
                 notification_url: `${process.env.BASE_URL}/webhook-mercadopago`,
@@ -2016,7 +2116,7 @@ io.on('connection', async (socket) => {
     socket.on('checarMeuPagamento', async (data) => {
         if (!hashAcesso(data?.acessoToken)) return;
         const v = await Venda.findOne({ payment_id: data.paymentId });
-        if(podeAcessarVenda(v, data.acessoToken)) socket.emit('pagamentoAprovado', { vendaId: v.id, nome: v.nome_jogador, telefone: v.telefone, aguardandoRodada: v.sorteio_id === -1 });
+        if(podeAcessarVenda(v, data.acessoToken)) socket.emit('pagamentoAprovado', { vendaId: v.id, nome: v.nome_jogador, telefone: v.telefone, aguardandoRodada: v.sorteio_id === -1 || v.especial_atrasado === true, especialAtrasado: v.especial_atrasado === true });
     });
 
     socket.on('buscarCartelasPorTelefone', async (data, cb) => {
@@ -2046,11 +2146,12 @@ io.on('connection', async (socket) => {
                 !sorteioEspecialEmAndamento && estadoJogo.startsWith('JOGANDO'),
             sorteio_id: v.sorteio_id,
             sorteio_id_especial: v.sorteio_id_especial,
+            especialNome: listaEspeciais.find(e => e._id === v.sorteio_id_especial)?.nome,
             quantidade_cartelas: v.quantidade_cartelas,
             data_formatada: formatarDataBR(v.timestamp),
             nome_jogador: v.nome_jogador,
             tipo_sorteio: v.tipo_sorteio,
-            aguardandoRodada: v.sorteio_id === -1
+            aguardandoRodada: v.sorteio_id === -1 || v.especial_atrasado === true, especialAtrasado: v.especial_atrasado === true
         }));
         
         const proximo = (estadoJogo==="ESPERANDO" && !sorteioEspecialEmAndamento) ? numeroDoSorteio : numeroDoSorteio+1;
@@ -2099,6 +2200,8 @@ io.on('connection', async (socket) => {
             }
 
 
+            if (v.especial_atrasado) { socket.emit('cartelasNaoEncontradas'); return; }
+            const especialCompra = v.tipo_sorteio === 'especial_agendado' ? await Especial.findById(v.sorteio_id_especial).lean() : null;
             const cartelas = lerCartelasDaVenda(v);
             if (cartelas.length === 0) {
                 socket.emit('cartelasNaoEncontradas');
@@ -2110,6 +2213,7 @@ io.on('connection', async (socket) => {
 
             socket.emit('cartelasEncontradas', {
                 cartelas,
+                especial: especialCompra ? { nome: especialCompra.nome, datahora: especialCompra.datahora, valor: especialCompra.valor, status: especialCompra.status } : null,
                 nome: v.nome_jogador || '',
                 telefone: v.telefone || '',
                 vendaId: String(v._id)
@@ -2141,7 +2245,7 @@ io.on('connection', async (socket) => {
                 ? venda.tipo_sorteio === 'especial_agendado' && venda.sorteio_id_especial === valido
                 : venda.tipo_sorteio === 'regular' && venda.sorteio_id === valido;
             const cartelas = lerCartelasDaVenda(venda);
-            if (!tipoCorreto || cartelas.length === 0 || cartelas.some(c => !c || String(c.s_id) !== String(valido))) {
+            if (venda.especial_atrasado || !tipoCorreto || cartelas.length === 0 || cartelas.some(c => !c || String(c.s_id) !== String(valido))) {
                 socket.emit('cartelaAntiga');
                 return;
             }
@@ -2215,7 +2319,7 @@ async function recuperarPartidaSalva(salvo) {
     if (especial && !especialId) throw new Error('Identificador do sorteio especial ausente.');
     const sorteioId = especial ? especialId : salvo.numero_sorteio;
     const filtro = especial
-        ? { tipo_sorteio: 'especial_agendado', sorteio_id_especial: especialId }
+        ? { tipo_sorteio: 'especial_agendado', sorteio_id_especial: especialId, especial_atrasado: { $ne: true } }
         : { tipo_sorteio: 'regular', sorteio_id: salvo.numero_sorteio };
     const vendas = await Venda.find(filtro);
     const recuperados = {};
@@ -2248,7 +2352,13 @@ async function recuperarPartidaSalva(salvo) {
         Array.from({ length: 75 }, (_, i) => i + 1).filter(n => !numerosSorteados.includes(n));
     tempoRestante = salvo.tempo_restante ?? DURACAO_ESPERA_ATUAL;
     sorteioEspecialEmAndamento = especial;
-    if (especial) SORTEIO_ESPECIAL_DATAHORA = especialId;
+    if (especial) {
+        especialEmCurso = salvo.especial_snapshot || await Especial.findById(especialId).lean();
+        if (!especialEmCurso) throw new Error('Oferta do especial salvo não encontrada.');
+        SORTEIO_ESPECIAL_DATAHORA = especialId;
+        await Especial.updateOne({ _id: especialId }, { $set: { status: 'em_andamento', vendas_ativas: false } });
+        await atualizarListaEspeciais();
+    }
     premioLinhaForcado = null; // Nunca retoma direcionamento de números de versões antigas.
     sorteioComPremioLinhaAutomatico = salvo.sorteio_premio_linha_automatico ?? null;
     pausaLinhaAte = Number(salvo.pausa_linha_ate) || 0;
@@ -2289,6 +2399,12 @@ async function inicializarMetaLinha(salvo) {
     await inicializarDados();
     await carregarConfiguracoes();
     const salvo = await GameState.findOne({ chave: 'estado_atual' });
+    await migrarEspecialLegado(salvo);
+    // Uma reserva interrompida antes do checkpoint ainda não iniciou o sorteio.
+    const especialSalvo = salvo?.sorteio_especial_em_andamento ? salvo.sorteio_especial_id : null;
+    await Especial.updateMany({ status: 'em_andamento', ...(especialSalvo ? { _id: { $ne: especialSalvo } } : {}) },
+        { $set: { status: 'agendado', vendas_ativas: false } });
+    await atualizarListaEspeciais();
     await inicializarMetaLinha(salvo);
     await recuperarPartidaSalva(salvo);
     jogoInicializado = true;

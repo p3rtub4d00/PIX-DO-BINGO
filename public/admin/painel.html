@@ -10,6 +10,7 @@
 <script src="/admin/layout.js?v=20261215" defer></script>
 <link rel="stylesheet" href="/admin/programacao-premios.css?v=20261215">
 <script src="/admin/programacao-premios.js?v=20261215" defer></script>
+<link rel="stylesheet" href="/especiais-agendados.css?v=1">
 </head>
 <body class="admin-panel-body">
 
@@ -152,26 +153,26 @@
 
                 
                 </div></details>
-<details class="config-group"><summary><span>Sorteio especial<small>Agendamento, valor do prêmio e preço da cartela.</small></span></summary><div class="config-fields">
+<details class="config-group" hidden><summary><span>Sorteio especial<small>Agendamento, valor do prêmio e preço da cartela.</small></span></summary><div class="config-fields">
                 <div class="form-grupo form-grupo-inline">
                     <label for="sorteio-especial-ativo">Ativar Sorteio Especial?</label>
-                    <select id="sorteio-especial-ativo">
+                    <select id="sorteio-especial-ativo" disabled>
                         <option value="true">Sim, agendar e exibir</option>
                         <option value="false">Não, desativar</option>
                     </select>
                 </div>
                 <div class="form-grupo form-grupo-inline">
                     <label for="sorteio-especial-datahora">Data/Hora do Sorteio:</label>
-                    <input type="datetime-local" id="sorteio-especial-datahora" aria-describedby="especial-horario-info">
+                    <input type="datetime-local" id="sorteio-especial-datahora" disabled aria-describedby="especial-horario-info">
                     <small id="especial-horario-info">Horário do sistema: UTC−4. Para ativar, escolha uma data e hora futuras.</small>
                 </div>
                 <div class="form-grupo form-grupo-inline">
                     <label for="sorteio-especial-valor">Valor do Prêmio (R$):</label>
-                    <input type="number" id="sorteio-especial-valor" step="0.01" min="0" placeholder="Ex: 1000.00">
+                    <input type="number" id="sorteio-especial-valor" disabled step="0.01" min="0" placeholder="Ex: 1000.00">
                 </div>
                  <div class="form-grupo form-grupo-inline">
                     <label for="sorteio-especial-preco-cartela">Preço Cartela Especial (R$):</label>
-                    <input type="number" id="sorteio-especial-preco-cartela" step="0.01" min="0.01" placeholder="Ex: 10.00" required>
+                    <input type="number" id="sorteio-especial-preco-cartela" disabled step="0.01" min="0.01" placeholder="Ex: 10.00" required>
                 </div>
                 
             </div></details><div class="config-save"><button type="submit" id="btn-salvar-config" class="btn-comprar btn-destaque">Salvar Configurações</button></div></form>
@@ -179,11 +180,27 @@
         </section>
 
         <section class="card admin-section"><h2>Recuperação de acesso dos clientes</h2><p>Confirme a titularidade pelo contato cadastrado e confira o código da solicitação. A autorização libera as compras existentes e permite vincular novas vendas manuais desse telefone até 24 horas após o pedido de acesso.</p><button type="button" id="atualizar-acessos-clientes">Atualizar solicitações</button><div id="lista-acessos-clientes" role="status"></div></section>
+        <section class="card admin-section" id="especiais-agendados">
+            <h2>Sorteios especiais agendados</h2>
+            <p>Cadastre vários especiais. Cada compra pertence ao sorteio escolhido. Horários em UTC−4. No horário marcado, o especial aguarda a rodada atual terminar.</p>
+            <form id="form-especial-agendado" class="especial-form">
+                <label>Nome do sorteio<input id="esp-nome" maxlength="100" required placeholder="Ex.: Especial de Natal"></label>
+                <label>Data e horário (UTC−4)<input id="esp-data" type="datetime-local" required></label>
+                <label>Prêmio cartela cheia (R$)<input id="esp-valor" type="number" min="0.01" max="10000000" step="0.01" required></label>
+                <label>Preço da cartela (R$)<input id="esp-preco" type="number" min="0.01" max="10000000" step="0.01" required></label>
+                <label class="especial-check"><input id="esp-vendas" type="checkbox" checked> Vendas abertas</label>
+                <div class="especial-form-acoes"><button type="submit" id="esp-salvar">Cadastrar especial</button><button type="button" id="esp-cancelar" hidden>Cancelar edição</button></div>
+            </form>
+            <p id="esp-mensagem" role="status"></p>
+            <button type="button" id="esp-atualizar">Atualizar lista</button>
+            <div id="esp-lista"></div>
+        </section>
     </main>
     
     <script src="/socket.io/socket.io.js"></script> 
-    <script src="painel.js?v=acesso1"></script>
+    <script src="painel.js?v=multiplos-especiais1"></script>
 <script src="/admin/acessos.js"></script>
+<script src="/admin/especiais-agendados.js?v=1"></script>
 </body>
 
 </html>
