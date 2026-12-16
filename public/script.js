@@ -636,8 +636,8 @@ document.addEventListener('DOMContentLoaded', () => {
             htmlInterno += `
                 <p style="text-align: center; margin-top: 15px; font-size: 0.9em;">
                     Se o status estiver "Pendente", entre em contato com a administração pelo 
-                    <a href="https://wa.me/5569999083361" target="_blank" style="color:var(--color-pix-green); font-weight:bold;">
-                        WhatsApp 69 99908-3361
+                    <a href="https://wa.me/5569999695779" target="_blank" style="color:var(--color-pix-green); font-weight:bold;">
+                        WhatsApp (69) 99969-5779
                     </a> 
                     para receber.
                 </p>`;
