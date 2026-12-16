@@ -2100,7 +2100,6 @@ io.on('connection', async (socket) => {
             if (!socket.connected) return;
             for (const j of Object.values(jogadores)) {
                 if (j.isBot && j.demonstracao) {
-                    j.nome += ' (virtual)';
                     j.demonstracao = false;
                 }
             }
@@ -2185,9 +2184,6 @@ async function recuperarPartidaSalva(salvo) {
     for (const [id, bot] of Object.entries(salvo.estado === 'ESPERANDO' ? {} : (salvo.bots || {}))) {
         if (bot && bot.isBot && id.startsWith('bot_')) {
             bot.demonstracao = vendas.length === 0;
-            if (!bot.demonstracao && !bot.nome?.endsWith(' (virtual)')) {
-                bot.nome = (bot.nome || 'Participante ' + id.slice(4)) + ' (virtual)';
-            }
             recuperados[id] = bot;
         }
     }
@@ -2250,4 +2246,4 @@ async function inicializarMetaLinha(salvo) {
     console.error('Falha ao recuperar partida; sorteio não iniciado:', e.message);
     process.exit(1);
 });
-
+```[cite: 1]
