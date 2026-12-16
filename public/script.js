@@ -610,7 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (premios && premios.length > 0) {
             htmlInterno += `<p style="text-align: center; font-weight: bold; font-size: 1.1em; color: var(--color-pix-green);">Parabéns! Encontramos ${premios.length} prêmio(s) no seu número!</p>`;
-            premios.forEach(premio => {
+            premios.forEach((premio, indice) => {
                 const statusClasse = premio.status_pagamento === 'Pendente' ? 'status-pendente' : 'status-pago';
                 
                 // ==========================================================
@@ -619,12 +619,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 htmlInterno += `
                     <div class="cartela-encontrada-item" style="border-left: 4px solid var(--color-pix-green);">
                         <div class="cartela-info-wrapper">
-                            <span class="sorteio-id">Prêmio: ${premio.premio}${premio.valor_premio != null ? ` — ${formatarBRL(premio.valor_premio)}${premio.quantidade_vencedores > 1 ? ` (dividido entre ${premio.quantidade_vencedores} cartelas)` : ""}` : ""}</span>
-                            <span class="sorteio-qtd">Sorteio #${premio.sorteio_id} (Nome: ${escaparDado(premio.nome)})</span>
-                            <span class="sorteio-telefone">Telefone: ${premio.telefone || 'Não registrado'}</span>
-                            <span class="sorteio-data">Data: ${premio.data_formatada}</span>
+                            <span class="sorteio-id">Prêmio: ${escaparDado(premio.premio)}${premio.valor_premio != null ? ` — ${formatarBRL(premio.valor_premio)}${premio.quantidade_vencedores > 1 ? ` (dividido entre ${premio.quantidade_vencedores} cartelas)` : ""}` : ""}</span>
+                            <span class="sorteio-qtd">Sorteio #${escaparDado(premio.sorteio_id)} (Nome: ${escaparDado(premio.nome)})</span>
+                            <span class="sorteio-telefone">Telefone: ${escaparDado(premio.telefone || 'Não registrado')}</span>
+                            <span class="sorteio-data">Data: ${escaparDado(premio.data_formatada)}</span>
+                            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+                                <button type="button" data-comprovante="baixar" data-premio="${indice}">Baixar PDF</button>
+                                <button type="button" data-comprovante="imprimir" data-premio="${indice}">Imprimir comprovante</button>
+                            </div>
                         </div>
-                        <span class="status-pagamento ${statusClasse}" style="font-size: 0.9em; flex-shrink: 0;">${premio.status_pagamento}</span>
+                        <span class="status-pagamento ${statusClasse}" style="font-size: 0.9em; flex-shrink: 0;">${escaparDado(premio.status_pagamento)}</span>
                     </div>
                 `;
                 // ==========================================================
@@ -655,7 +659,16 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.appendChild(modalPremios);
 
         modalPremios.addEventListener('click', (e) => {
-            if (e.target.id === 'modal-premios-fechar' || e.target === modalPremios) {
+            const acao = e.target.closest('button[data-comprovante]');
+            if (acao) {
+                const premio = premios[Number(acao.dataset.premio)];
+                if (premio && window.BingoComprovante) {
+                    if (acao.dataset.comprovante === 'baixar') window.BingoComprovante.baixar(premio);
+                    else window.BingoComprovante.imprimir(premio);
+                }
+                return;
+            }
+            if (e.target.id === 'modal-premios-fechar'  || e.target === modalPremios) {
                 modalPremios.remove();
                 modalPremios = null;
             }
