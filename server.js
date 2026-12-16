@@ -1994,17 +1994,16 @@ io.on('connection', async (socket) => {
         const privado = filtroAcesso(data?.acessoToken);
         const telefone = telefoneAcesso(data?.telefone);
         const token_hash = hashAcesso(data.acessoToken);
-        const aprovado = await SolicitacaoAcesso.exists({ telefone, token_hash, estado: 'aprovado',
-            expira_em: { $gt: new Date() } });
-        if (aprovado) {
-            await Venda.updateMany({ telefone: filtroTelefone(telefone), tipo_venda: 'Manual',
-                tipo_sorteio: 'regular', sorteio_id: { $gte: numeroDoSorteio - 5 },
-                acessos_hashes: { $ne: token_hash } }, { $addToSet: { acessos_hashes: token_hash } });
-        }
+        // Cartelas manuais podem ser acompanhadas apenas com o telefone cadastrado.
+        // O vínculo por aparelho continua sendo exigido nas rotas da sala.
+        await Venda.updateMany({ telefone: filtroTelefone(telefone), tipo_venda: 'Manual',
+            tipo_sorteio: 'regular', acessos_hashes: { $ne: token_hash } },
+            { $addToSet: { acessos_hashes: token_hash } });
         const vendas = await Venda.find({ 
             telefone: filtroTelefone(telefone),
             $and: [privado],
             $or: [
+                { tipo_venda: 'Manual', tipo_sorteio: 'regular' },
                 { tipo_sorteio: 'especial_agendado' },
                 { tipo_sorteio: 'regular', sorteio_id: { $gte: numeroDoSorteio - 5 } },
                 { tipo_sorteio: 'regular', sorteio_id: -1 }
@@ -2250,4 +2249,5 @@ async function inicializarMetaLinha(salvo) {
     console.error('Falha ao recuperar partida; sorteio não iniciado:', e.message);
     process.exit(1);
 });
+
 

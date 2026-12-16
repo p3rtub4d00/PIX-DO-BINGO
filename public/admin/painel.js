@@ -210,12 +210,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         divCartela.appendChild(grid); 
-        if (cartelaObj?.codigoManual) {
-            const acesso = document.createElement('div');
-            acesso.className = 'mini-cartela-footer';
-            acesso.textContent = 'Meus jogos • Código privado da compra: ' + cartelaObj.codigoManual;
-            divCartela.appendChild(acesso);
-        }
+        const acesso = document.createElement('div');
+        acesso.className = 'mini-cartela-footer';
+        acesso.textContent = 'Meus jogos • Consulte pelo telefone cadastrado para acompanhar o sorteio.';
+        divCartela.appendChild(acesso);
 
         // 3. Rodapé com o Aviso (ATUALIZADO COM 48H)
         const footer = document.createElement('div');
@@ -358,4 +356,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
     carregarConfiguracoesAtuais(); // Carrega tudo ao iniciar
 });
+
 
