@@ -46,7 +46,6 @@
         <div class="live-chip"><span></span> SORTEIOS AO VIVO • PIX AUTOMÁTICO</div>
         <h1>Bora jogar e<br>levar um <span>PIX?</span></h1>
         <p>Compre suas cartelas pelo celular, acompanhe o sorteio em tempo real e receba seus prêmios com transparência.</p>
-        <p id="resumo-premios" role="status"></p>
         <div class="hero-actions">
           <button class="hero-buy" type="button" onclick="document.getElementById('btn-jogue-agora')?.click()">Comprar cartelas <i class="fa-solid fa-arrow-right"></i></button>
           <a href="/dashboard" class="hero-live"><i class="fa-solid fa-tv"></i> Assistir sorteio</a>
@@ -74,7 +73,7 @@
       </div>
       <div class="mobile-prize-card">
         <span class="mobile-prize-icon"><i class="fa-solid fa-coins"></i></span>
-        <div><small>Cartela cheia</small><strong id="mobile-hero-prize">R$ ...</strong><span id="mobile-linha"></span></div>
+        <div><small>Cartela cheia</small><strong id="mobile-hero-prize">R$ ...</strong></div>
       </div>
       <div class="mobile-recent-card">
         <small>Últimos números sorteados</small>
@@ -139,17 +138,21 @@
           <span class="prize-icon"><i class="fa-solid fa-medal"></i></span>
           <small>Linha</small>
           <strong id="index-premio-linha">Aguardando...</strong>
-          <span id="regra-linha" style="font-size:0.9rem;color:#334155"></span>
         </article>
         <article class="prize-card jackpot">
           <span class="prize-icon"><i class="fa-solid fa-trophy"></i></span>
           <small>Cartela cheia</small>
           <strong id="index-premio-cheia">R$ ...</strong>
-          <span style="font-size:0.9rem;color:#fff">Jogadores reais e bots identificados disputam a cartela cheia.</span>
         </article>
       </div>
 
-      <p>Ao atingir a meta de vendas, a linha da próxima rodada regular fica reservada aos jogadores reais. Sem compradores, a reserva passa para a rodada seguinte.</p>
+      <details class="custom-details">
+        <summary><span>Regras de participação e bots</span><i class="fa-solid fa-chevron-down arrow"></i></summary>
+        <div class="regras-conteudo">
+          <p id="participacao-rodada"></p>
+          <p>Quando as vendas atingem a meta, a próxima rodada regular reserva a linha para jogadores reais. Se ninguém comprar, a reserva passa para a rodada seguinte.</p>
+        </div>
+      </details>
       <div class="package-heading" id="como-jogar">
         <div>
           <span class="section-eyebrow">ESCOLHA SEU PACOTE</span>
@@ -286,7 +289,7 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/acesso-cliente.js"></script>
-<script src="/script.js?v=pedido20261216"></script>
+<script src="/script.js?v=inicio20261216"></script>
 <script>
 (function(){
   const basePriceEl=document.getElementById('index-preco-cartela');
